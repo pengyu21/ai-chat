@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.4.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "1.5.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
