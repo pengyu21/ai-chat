@@ -3,7 +3,7 @@
 방 폴더의 '홈페이지_원본'은 서버에서 받은 그대로, '홈페이지'는 AI가 고치는 사본이다.
 두 폴더의 차이가 곧 서버에 올릴 내용이다. 접속 정보와 되돌리기 기록은 AI가 쓸 수 없게 방 폴더 밖(data)에 둔다.
 """
-import base64, ctypes, ftplib, hashlib, json, re, shutil, socket, ssl, time
+import base64, ctypes, ftplib, hashlib, json, os, re, shutil, socket, ssl, time
 from collections import Counter
 from ctypes import wintypes
 from pathlib import Path
@@ -104,16 +104,41 @@ def edits(folder):
     base, orig = folder / EDIT, folder / ORIG
     if not base.is_dir() or not orig.is_dir():
         return []
-    root, found = base.resolve(), []
-    for f in sorted(base.rglob("*")):
-        if not f.is_file() or f.name.lower() in JUNK or not f.resolve().is_relative_to(root):   # 폴더 밖을 가리키는 연결은 올리지 않는다
+    times, found = stamps(orig), []
+    for rel, at in sorted(stamps(base).items()):
+        if rel.rpartition("/")[2].lower() in JUNK or times.get(rel) == at:     # 고치면 시각이 바뀌므로, 같으면 읽지 않고 넘어간다
             continue
-        rel = f.relative_to(base).as_posix()
-        o, new = orig / rel, f.read_bytes()
-        old = o.read_bytes() if o.is_file() else None
+        f, o = base / rel, orig / rel
+        new, old = f.read_bytes(), o.read_bytes() if rel in times else None
         if old is None or new != for_edit(old):
             found.append((rel, new, old))
+        elif f.stat().st_mtime_ns == at:        # 내용이 같으면 시각도 맞춰 다음부터 읽지 않게 한다
+            os.utime(f, ns=(times[rel], times[rel]))
     return found
+
+
+def stamps(folder):
+    """{경로: 고친 시각}. 폴더 밖을 가리키는 연결은 따라가지 않는다"""
+    out, queue = {}, [("", str(folder))]
+    while queue:
+        rel, path = queue.pop()
+        with os.scandir(path) as rows:
+            for e in rows:
+                if e.is_symlink() or e.is_junction():
+                    continue
+                if e.is_dir():
+                    queue.append((f"{rel}{e.name}/", e.path))
+                else:
+                    out[rel + e.name] = e.stat().st_mtime_ns
+    return out
+
+
+def save_twin(root, rel, data):
+    """원본과 사본을 같은 시각으로 저장한다"""
+    save(root / ORIG / rel, data)
+    save(root / EDIT / rel, for_edit(data))
+    at = (root / ORIG / rel).stat().st_mtime_ns
+    os.utime(root / EDIT / rel, ns=(at, at))
 
 
 def reset(folder):
@@ -123,7 +148,7 @@ def reset(folder):
     shutil.rmtree(folder / EDIT, ignore_errors=True)
     for f in (folder / ORIG).rglob("*"):
         if f.is_file():
-            save(folder / EDIT / f.relative_to(folder / ORIG), for_edit(f.read_bytes()))
+            save_twin(folder, f.relative_to(folder / ORIG), f.read_bytes())
 
 
 def save(path, data):
@@ -389,8 +414,7 @@ class Site:
                 skipped.append(f"{rel} : 비밀번호나 DB 접속 정보가 있을 수 있어 저장하지 않음")
                 continue
             try:
-                save(work / ORIG / rel, data)
-                save(work / EDIT / rel, for_edit(data))
+                save_twin(work, rel, data)
             except OSError:
                 skipped.append(f"{rel} : 이 PC에 저장할 수 없음 (경로가 너무 긺)")
                 continue
@@ -469,8 +493,7 @@ class Site:
                 raise Stop(f"{rel}을 올리다 실패했습니다. 홈페이지가 이상하면 4번 되돌리기를 눌러 주세요. 이유: {e}")
             if not same:
                 raise Stop(f"{rel}이 서버에 다르게 올라갔습니다. 4번 되돌리기를 눌러 주세요")
-            save(folder / ORIG / rel, new)
-            save(folder / EDIT / rel, for_edit(new))
+            save_twin(folder, rel, new)
             done.append(rel)
         return {"files": done}
 

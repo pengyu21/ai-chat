@@ -102,7 +102,7 @@ main>footer{background:var(--card);padding:12px 26px 12px}main>footer>div{max-wi
 .box{display:flex;gap:10px;align-items:flex-end;background:var(--soft);border-radius:18px;padding:7px 7px 7px 10px}.box:focus-within{box-shadow:0 0 0 2px var(--ink)}
 .box textarea{background:none;resize:none;padding:7px 6px;outline:none;max-height:220px;min-height:40px}.box button{border-radius:13px;padding:9px 20px;flex:none}
 #replying{display:flex;align-items:center;gap:6px;margin-bottom:6px}#replying .quote{flex:1;margin:0;max-width:none;background:var(--soft)}#replying button{flex:none}
-#hint{font-size:13px;color:var(--sub);margin-top:7px;min-height:21px}#note{font-size:13.5px;color:var(--err)}
+#hint{font-size:13px;color:var(--sub);margin-top:7px;min-height:21px}#note{font-size:13.5px;color:var(--err);overflow-wrap:anywhere;max-height:90px;overflow-y:auto}
 
 /* 오른쪽: 방 정보 */
 #info{width:300px;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto}#info h3{font-size:13px;font-weight:500;color:var(--sub);margin:22px 0 6px}#info h3:first-child{margin-top:0}
@@ -345,7 +345,7 @@ async function loadSite(){
   const ended=site?.job?.running&&!d.job?.running;site=d;if(!d.on)siteForm=true;drawSite();
   if(d.job?.running)siteTimer=setTimeout(siteTry(loadSite),700);if(ended)await refresh()}
 const siteTry=f=>async(...a)=>{try{siteMsg='';await f(...a)}catch(e){siteMsg=e.message;if(site)drawSite();else{$('#siteBody')._h='';put($('#siteBody'),`<div class="state bad" role="alert">${esc(siteMsg)}</div>`)}}};
-async function openSite(){siteRoom=cur;site=null;siteForm=false;siteMsg='';put($('#siteBody'),'');$('#siteAt').textContent='';sd.showModal();await siteTry(loadSite)()}
+async function openSite(){siteRoom=cur;site=null;siteForm=false;siteMsg='';put($('#siteBody'),'<div class="state" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>홈페이지 상태를 확인하는 중</div>');$('#siteAt').textContent='';sd.showModal();await siteTry(loadSite)()}
 async function siteRun(action,more={}){await api('/api/site/run',{room:siteRoom,action,...more});await loadSite()}
 function formHtml(){const f=site.on?site:site.found||{host:'',port:21,user:'',ssl:true,base:''},has=site.on&&site.hasPassword||site.found?.password;
   return `${site.found?`<div class="state">방 폴더의 접속정보.json에서 가져왔습니다. 내용을 확인하고 저장하세요.${site.found.password?'<p>저장하면 비밀번호는 암호화해서 방 폴더 밖에 저장하고, 그 파일과 자동 백업에서는 지웁니다.</p>':''}</div>`:site.on?'':'<div class="state">파일질라에 적던 접속 정보를 한 번만 입력하면, 이 창에서 홈페이지를 받고 올릴 수 있습니다.</div>'}

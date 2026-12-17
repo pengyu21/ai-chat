@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import site_ftp
 
-VERSION = "2.3.2"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.3.3"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -54,6 +54,7 @@ muse_login = {"proc": None, "text": ""}
 idle = {"sec": 0}
 site_jobs = {}      # 방 -> 홈페이지 작업의 진행 상황
 site_pw = {}        # 방 -> 저장하지 않기로 한 비밀번호. 프로그램을 끄면 사라진다
+site_look = {}      # 방 -> 같은 비교가 겹치지 않게 하는 잠금
 site_wait = {}      # 방 -> 고쳤지만 아직 올리지 않은 파일
 
 
@@ -534,8 +535,11 @@ def kill(p):
 
 
 def scan(folder):
-    return {str(f.relative_to(folder)): (f.stat().st_mtime_ns, f.stat().st_size)
-            for f in folder.rglob("*") if f.is_file()}
+    out = {}
+    for top, _dirs, _files in os.walk(folder):
+        with os.scandir(top) as rows:
+            out.update({os.path.relpath(e.path, folder): (e.stat().st_mtime_ns, e.stat().st_size) for e in rows if e.is_file()})
+    return out
 
 
 def changes(before, after):
@@ -545,17 +549,28 @@ def changes(before, after):
     return [f"{label}: {k}" for label, ks in names for k in sorted(ks)][:50]
 
 
+def long_path(p):
+    """윈도우의 260자 경로 제한을 넘는 파일도 다룰 수 있게 한다"""
+    return Path("\\\\?\\" + str(p.resolve()))
+
+
 def backup(folder):
-    """작업 직전의 방 폴더를 통째로 복사해 둔다"""
+    """작업 직전의 방 폴더를 복사해 둔다. 내려받은 홈페이지는 서버와 다른 파일만 복사한다"""
     files, keep = scan(folder), BACKUPS / folder.name
+    if (folder / site_ftp.ORIG).is_dir():
+        mine = {str(Path(site_ftp.EDIT, rel)) for rel, _new, _old in site_ftp.edits(folder)}
+        files = {k: v for k, v in files.items() if k in mine or k.split(os.sep)[0] not in (site_ftp.ORIG, site_ftp.EDIT)}
     if not files:
         return
     if sum(size for _t, size in files.values()) > BACKUP_MAX:
         raise ValueError("이 방의 폴더가 300MB를 넘어 백업할 수 없습니다. 큰 파일을 다른 곳으로 옮겨 주세요")
     keep.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(folder, keep / time.strftime("%Y%m%d-%H%M%S"), dirs_exist_ok=True)
+    to = long_path(keep / time.strftime("%Y%m%d-%H%M%S"))
+    for rel in files:
+        (to / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(long_path(folder) / rel, to / rel)
     for old in sorted(p for p in keep.iterdir() if p.is_dir())[:-BACKUP_KEEP]:
-        shutil.rmtree(old, ignore_errors=True)
+        shutil.rmtree(long_path(old), ignore_errors=True)
 
 
 def ask_ai(rid, mid, ai_id, work=False):
@@ -743,6 +758,8 @@ def api_send(b):
         raise ValueError("내용을 입력해 주세요")
     if len(text) > MAX_PROMPT - 1000:
         raise ValueError("메시지가 너무 깁니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
+    if b.get("work") is True or b.get("order") == "lead":
+        site_waiting(load_room(b.get("room")))      # 파일이 많으면 오래 걸리는 첫 비교를 lock 밖에서 끝내 둔다
     with lock:
         r = load_room(b.get("room"))
         if busy(r):
@@ -774,7 +791,7 @@ def api_send(b):
             try:
                 backup(room_dir(r))
             except OSError as e:
-                raise ValueError(f"백업하지 못해 작업을 시작하지 않았습니다: {e}")
+                raise ValueError(f"백업하지 못해 작업을 시작하지 않았습니다: {str(e)[:300]}")
         ask = msg("user", text, work=work, **({"lead": True} if lead else {}), **({"reply_to": quoted["id"]} if quoted else {}))
         r["messages"].append(ask)
         if lead:
@@ -997,17 +1014,26 @@ def site_running(rid):
 
 
 def site_waiting(r):
+    """파일이 많으면 몇 초 걸리므로 lock을 잡은 채로 부르지 않는다"""
+    with site_look.setdefault(r["id"], threading.Lock()):
+        found = [rel for rel, _new, _old in site_ftp.edits(WORK / (r.get("folder") or "-"))]
+        site_wait[r["id"]] = found
+    return found
+
+
+def site_count(r):
+    """아직 세지 않았으면 뒤에서 세게 하고 0을 돌려준다"""
     if r["id"] not in site_wait:
-        folder = WORK / (r.get("folder") or "-")
-        site_wait[r["id"]] = [rel for rel, _new, _old in site_ftp.edits(folder)]
-    return site_wait[r["id"]]
+        site_wait[r["id"]] = []
+        threading.Thread(target=site_waiting, args=(r,), daemon=True).start()
+    return len(site_wait[r["id"]])
 
 
 def site_brief(r):
     """방 목록과 함께 자주 보내는 요약"""
     on = (SITES / r["id"] / "config.json").exists()
     p = (site_jobs.get(r["id"]) or {}).get("progress")
-    return {"on": on, "waiting": len(site_waiting(r)) if on else 0, "running": site_running(r["id"]),
+    return {"on": on, "waiting": site_count(r) if on else 0, "running": site_running(r["id"]),
             "percent": p["done"] * 100 // p["total"] if p and p["total"] else None}
 
 
@@ -1056,11 +1082,9 @@ def api_site(rid):
         r = load_room(rid)
         c = site_conf(rid)
         job = {k: v for k, v in (site_jobs.get(rid) or {}).items() if k != "cancel"} or None
-        if not (job and job["running"]):
-            site_wait.pop(rid, None)        # 사용자가 직접 고친 것도 보이게 다시 센다
-        out = {"on": bool(c), "job": job, "waiting": site_waiting(r) if c else [], "busy": busy(r)}
+        out = {"on": bool(c), "job": job, "waiting": site_wait.get(rid, []), "busy": busy(r)}
         if c:
-            stamp = site_ftp.undo_stamp(SITES / rid)
+            stamp = site_ftp.undo_stamp(long_path(SITES / rid))
             out.update({k: c[k] for k in ("host", "port", "user", "ssl", "base")}, log=c.get("log", [])[-6:][::-1],
                        hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp),
                        got=(WORK / (r.get("folder") or "-") / site_ftp.ORIG).is_dir())
@@ -1069,6 +1093,8 @@ def api_site(rid):
             out["found"] = {"host": str(d.get("호스트") or ""), "port": d.get("포트") or 21, "user": str(d.get("아이디") or ""),
                             "ssl": d.get("암호화접속") is not False, "base": str(d.get("홈페이지폴더") or ""),
                             "password": bool(d.get("비밀번호"))} if d else None
+    if c and not (job and job["running"]):
+        out["waiting"] = site_waiting(r)    # 사용자가 직접 고친 것도 보이게 다시 센다
     return out
 
 
@@ -1192,7 +1218,7 @@ def api_site_run(b):
 
 
 def site_work(rid, folder, c, pw, job, token):
-    action, safe = job["action"], SITES / rid
+    action, safe = job["action"], long_path(SITES / rid)
     s = site_ftp.Site(c, pw, job)
     end = {}
     try:
