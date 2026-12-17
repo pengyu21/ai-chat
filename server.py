@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import site_ftp
 
-VERSION = "2.3.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.3.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -1135,6 +1135,7 @@ def api_site_base(b):
         if not c:
             raise ValueError("먼저 접속 정보를 입력해 주세요")
         c["base"] = site_base(b.get("base"))
+        c.pop("pick", None)
         site_save(rid, c)
     return api_site_run({"room": rid, "action": "check"})
 
@@ -1159,7 +1160,7 @@ def api_site_cancel(b):
     return {"ok": True}
 
 
-SITE_STEPS = {"check": "서버에 접속하는 중", "get": "파일 목록을 읽는 중", "preview": "서버와 비교하는 중", "put": "올릴 준비를 하는 중",
+SITE_STEPS = {"check": "서버에 접속하는 중", "choose": "폴더 목록을 읽는 중", "get": "파일 목록을 읽는 중", "preview": "서버와 비교하는 중", "put": "올릴 준비를 하는 중",
               "undo_preview": "되돌릴 내용을 확인하는 중", "undo": "되돌릴 준비를 하는 중", "reset": "고친 내용을 버리는 중"}
 
 
@@ -1179,6 +1180,9 @@ def api_site_run(b):
         pw = site_pw.get(rid) or (site_ftp.unhide(c["pw"]) if c.get("pw") else "")
         if not pw and action != "reset":
             raise ValueError("비밀번호를 저장하지 않아 다시 입력해야 합니다. 접속 설정을 눌러 주세요")
+        if action == "get" and isinstance(b.get("pick"), list):
+            c["pick"] = [str(x)[:255] for x in b["pick"][:2000]]
+            site_save(rid, c)
         job = site_jobs[rid] = {"action": action, "running": True, "ok": None, "text": SITE_STEPS[action], "started": time.time()}
         folder = room_dir(r)
     threading.Thread(target=site_work, args=(rid, folder, c, pw, job, str(b.get("token") or "")), daemon=True).start()
@@ -1193,7 +1197,7 @@ def site_work(rid, folder, c, pw, job, token):
         if action in ("get", "reset"):
             backup(folder)
         got = (site_ftp.reset(folder) or {} if action == "reset" else
-               {"check": s.check, "get": lambda: s.get(folder), "preview": lambda: s.preview(folder),
+               {"check": s.check, "choose": s.choose, "get": lambda: s.get(folder, c.get("pick")), "preview": lambda: s.preview(folder),
                 "put": lambda: s.put(folder, safe, token), "undo_preview": lambda: s.undo_preview(safe),
                 "undo": lambda: s.undo(folder, safe, token)}[action]())
         if action in ("get", "put", "undo", "reset"):

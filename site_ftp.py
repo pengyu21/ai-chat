@@ -13,7 +13,9 @@ CODE = {".php", ".html", ".htm", ".inc", ".tpl", ".css", ".js", ".txt", ".xml"}
 # 환자 자료나 관리자 기능이 있을 수 있어 받지 않는 폴더
 SKIP_DIRS = {"data", "upload", "uploads", "upfile", "upfiles", "file", "files", "attach", "log", "logs", "session",
              "sessions", "tmp", "temp", "cache", "backup", "bak", ".git", "node_modules", "admin", "adm",
-             "administrator", "manager"}
+             "administrator", "manager", "wp-admin", "wp-includes", "phpmyadmin"}
+# 홈페이지 화면과 상관없거나 옛 사본으로 보이는 폴더. 받을지 물어볼 때 처음에는 꺼 둔다
+EXTRA = re.compile(r"^\.|^_|^\d{6,8}|\d{6,8}$|mysql|backup|^bak|^old|_old$|^admin|^wp$|elfinder|-master$|popbill|^up$|_up$|thumb?nail|^attend$|^fonts?$", re.I)
 JUNK = {"desktop.ini", "thumbs.db"}
 MAX_SIZE = 1024 * 1024
 SECRET = re.compile(rb"""(?i)(mysqli?_p?connect\s*\(|new\s+mysqli\s*\(|new\s+PDO\s*\(|(pass|passwd|password|pwd|secret|api_?key)\w*['"]?\]?\s*(=>|=|,|:)\s*['"][^'"]{3,}['"])""")
@@ -315,7 +317,14 @@ class Site:
         return {"dirs": sorted(n for n, d, _ in rows if d), "files": sorted(n for n, d, _ in rows if not d)[:60],
                 "index": any(re.match(r"index\.", n, re.I) and not d for n, d, _ in rows)}
 
-    def get(self, folder):
+    def choose(self):
+        """맨 위 폴더 중 무엇을 받을지 고르게 한다. 전에 고른 적이 있으면 그대로 켜 둔다"""
+        before = self.conf.get("pick")
+        dirs = [d for d in self.check()["dirs"] if d.lower() not in SKIP_DIRS and not BAD_NAME.search(d)]
+        return {"choices": [{"name": d, "on": d in before if before is not None else not EXTRA.search(d)} for d in dirs]}
+
+    def get(self, folder, pick=None):
+        """pick: 맨 위에서 받을 폴더. None이면 전부"""
         if edits(folder):
             raise Stop("고친 뒤 아직 올리지 않은 파일이 있습니다. 먼저 올리거나 고친 내용을 버린 뒤 다시 받아 주세요")
         if (folder / EDIT).exists() and not (folder / ORIG).exists() and any((folder / EDIT).iterdir()):
@@ -346,6 +355,8 @@ class Site:
                 if is_dir:
                     if name.lower() in SKIP_DIRS:
                         skipped.append(f"{rel}/ : 자료·관리자 폴더라 제외")
+                    elif not d and pick is not None and name not in pick:
+                        skipped.append(f"{rel}/ : 받지 않기로 고른 폴더")
                     elif rel.count("/") >= 12:
                         skipped.append(f"{rel}/ : 너무 깊은 폴더")
                     else:
