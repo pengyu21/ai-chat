@@ -3,15 +3,6 @@ import * as T from './three.module.js';
 
 const CALM = matchMedia('(prefers-reduced-motion:reduce)'), DARK = matchMedia('(prefers-color-scheme:dark)');
 const V = (x, y, z) => new T.Vector3(x, y, z), PI = Math.PI;
-// 캐릭터마다 다른 생김새
-const LOOK = {
-  claude: { hair: '#5a3423', style: 'short', suit: true, skin: '#ffd9bd' },
-  codex: { hair: '#1b2029', style: 'spiky', glasses: true, headset: true, skin: '#f3c9a5' },
-  agy: { hair: '#e9b44c', style: 'bob', cap: true, skin: '#ffe0c8' },
-  muse: { hair: '#3b2350', style: 'bob', skin: '#eebf9c' },
-  pickle: { hair: '#6f4a2a', style: 'short', skin: '#ffd9bd' },
-  me: { hair: '#2c211c', style: 'short', skin: '#ffd7b8' },
-};
 // 일하는 자리: 서는 곳(x, z)과 바라보는 쪽
 const SPOT = {
   desk: { x: 4.0, z: -3.0, face: PI },       // 컴퓨터 책상: 파일을 만들고 고칠 때
@@ -70,90 +61,146 @@ function wrap(g, text, x, y, width, line, max) {
   g.fillText(row, x, y);
 }
 
+// ---------- 캐릭터 꾸미기 ----------
+const SWATCH = ['#d2622e', '#c2453a', '#e58aa0', '#e8b93a', '#3f8f6b', '#2d6be4', '#57a7c9', '#7b4bb7', '#27313f', '#8b5e3c', '#f3ede0'];
+const PARTS = {
+  hair: ['머리 모양', { part: '가르마', short: '앞머리', spiky: '삐침 머리', curly: '곱슬', bob: '단발', long: '긴 머리', pony: '포니테일', twin: '양갈래', bun: '똥머리' }],
+  hairColor: ['머리 색', ['#1b2029', '#4a2c1d', '#8a5230', '#b5482f', '#e9b44c', '#c9ced6', '#e58aa0', '#5a7fd0', '#5d3a86']],
+  outfit: ['옷', { suit: '정장', hoodie: '후드티', stripe: '줄무늬 니트', jersey: '트레이닝복', overall: '멜빵바지', coat: '코트', dress: '원피스', hanbok: '한복' }],
+  color: ['옷 색', SWATCH],
+  face: ['얼굴 소품', { none: '없음', glasses: '안경', shades: '선글라스' }],
+  hat: ['머리 소품', { none: '없음', cap: '모자', beret: '베레모', headset: '헤드셋', ribbon: '리본' }],
+  skin: ['피부색', ['#ffe0c8', '#ffd3b0', '#eebf9c', '#c98f68', '#8d5a3b']],
+};
+// 처음 모습
+const LOOK = {
+  claude: { hair: 'part', hairColor: '#8a5230', outfit: 'suit', color: '#d2622e', face: 'none', hat: 'none', skin: '#ffd3b0' },
+  codex: { hair: 'spiky', hairColor: '#1b2029', outfit: 'jersey', color: '#27313f', face: 'glasses', hat: 'headset', skin: '#eebf9c' },
+  agy: { hair: 'pony', hairColor: '#e9b44c', outfit: 'overall', color: '#2d6be4', face: 'none', hat: 'none', skin: '#ffe0c8' },
+  muse: { hair: 'bun', hairColor: '#5d3a86', outfit: 'hanbok', color: '#7b4bb7', face: 'none', hat: 'none', skin: '#eebf9c' },
+  pickle: { hair: 'curly', hairColor: '#8a5230', outfit: 'hoodie', color: '#3f8f6b', face: 'none', hat: 'none', skin: '#ffd3b0' },
+  me: { hair: 'short', hairColor: '#1b2029', outfit: 'stripe', color: '#e8b93a', face: 'none', hat: 'none', skin: '#ffd3b0' },
+};
+const choices = k => Array.isArray(PARTS[k][1]) ? PARTS[k][1] : Object.keys(PARTS[k][1]);
+let saved = {};
+try { saved = JSON.parse(localStorage.looks || '{}') || {}; } catch { /* 저장된 값이 깨졌으면 처음 모습으로 */ }
+function lookOf(id) {
+  const L = { ...(LOOK[id] || LOOK.me) };
+  for (const k in PARTS) if (choices(k).includes(saved[id]?.[k])) L[k] = saved[id][k];
+  return L;
+}
+function setLook(id, look) {
+  if (look) saved[id] = look; else delete saved[id];
+  localStorage.looks = JSON.stringify(saved);
+}
+
 // ---------- 캐릭터 ----------
-function person(id, color) {
-  const L = LOOK[id] || LOOK.me, root = new T.Group(), hip = new T.Group(), body = new T.Group(), head = new T.Group();
-  root.add(hip); hip.add(body);
-  const cloth = mat(color), skin = mat(L.skin, { roughness: .7 }), hair = mat(L.hair), dark = mat('#22262d');
-  const trousers = mat(id === 'codex' ? '#12161c' : '#39465a'), shoe = mat('#f7f7f4');
+function person(id, tag) {
+  const L = lookOf(id), root = new T.Group(), hip = new T.Group(), body = new T.Group(), head = new T.Group();
+  root.add(hip); hip.add(body); hip.position.y = .52;
+  const cloth = mat(L.color), skin = mat(L.skin, { roughness: .7 }), hair = mat(L.hairColor), dark = mat('#22262d'), white = mat('#fffaf2'), navy = mat('#39465a');
+  const hsl = new T.Color(L.color).getHSL({}), shade = mat('#' + new T.Color(L.color).multiplyScalar(.62).getHexString());
+  const pale = hsl.l > .8, accent = pale ? mat('#c2453a') : white;      // 밝은 옷에는 빨간 장식을 쓴다
+  const O = L.outfit, add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0, parent = body) => { const o = mesh(g, m, x, y, z, parent); o.rotation.set(rx, ry, rz); return o; };
+  const at = y => .274 - .16 * (y - .02);       // 높이 y에서 몸통의 반지름
+  const band = (y, h, m, grow = .006) => add(tube(at(y + h / 2) + grow, at(y - h / 2) + grow, h, 28), m, 0, y, 0);
+  const front = (w, h, y, m, d = .03, x = 0) => add(rbox(w, h, d, .012), m, x, y, Math.sqrt(Math.max(0, at(y) ** 2 - x * x)) - .005, -.16);
+
   // 몸통과 옷
-  mesh(tube(.19, .27, .5), cloth, 0, .27, 0, body);
-  mesh(ball(.195), cloth, 0, .51, 0, body).scale.y = .6;
-  mesh(ball(.265), cloth, 0, .04, 0, body).scale.y = .55;
-  if (L.suit) {
-    const shirt = mesh(new T.ConeGeometry(.12, .3, 3), '#fffaf2', 0, .42, .165, body);
-    shirt.rotation.set(PI - .16, 0, 0); shirt.scale.z = .35;
-    mesh(rbox(.055, .25, .03, .012), '#2b3a55', 0, .38, .222, body).rotation.x = -.16;
-  } else if (id === 'me') {
-    mesh(rbox(.3, .08, .03, .012), '#fffdf4', 0, .3, .235, body).rotation.x = -.16;
-  } else {
-    mesh(rbox(.03, .36, .03, .01), '#ffffff', 0, .3, .238, body).rotation.x = -.16;
-    mesh(new T.TorusGeometry(.17, .05, 10, 24), cloth, 0, .55, 0, body).rotation.x = PI / 2;
+  const top1 = O === 'overall' ? white : cloth;
+  add(tube(.19, .27, .5), top1, 0, .27, 0); add(ball(.195), top1, 0, .51, 0).scale.y = .6;
+  add(ball(.265), O === 'suit' || O === 'coat' ? shade : cloth, 0, .04, 0).scale.y = .55;
+  let sleeve = cloth, legs = navy, shoe = mat('#f7f7f4'), skirt = null;
+  const flare = (r, h, m) => { skirt = new T.Group(); body.add(skirt); skirt.position.y = .06; add(new T.CylinderGeometry(.255, r, h, 32, 1, true), mat('#' + m.color.getHexString(), { side: T.DoubleSide }), 0, -h / 2, 0, 0, 0, 0, skirt); };
+  const vneck = m => { const v = add(new T.ConeGeometry(.125, .32, 3), m, 0, .41, .162, PI - .16); v.scale.z = .35; };
+  const lapels = m => { for (const s of [-1, 1]) add(rbox(.07, .3, .025, .01), m, s * .075, .4, .218, -.16, s * .25, s * .3); };
+  if (O === 'suit') {
+    vneck(white); lapels(shade); add(rbox(.05, .25, .03, .012), hsl.h > .5 && hsl.h < .75 ? mat('#c2453a') : mat('#2b3a55'), 0, .38, .222, -.16);
+    front(.03, .03, .17, dark); front(.075, .025, .42, white, .02, .13); legs = shade; shoe = mat('#3a2a22');
+  } else if (O === 'hoodie') {
+    add(new T.TorusGeometry(.18, .055, 12, 28), cloth, 0, .55, -.01, PI / 2); add(ball(.17), shade, 0, .5, -.17).scale.set(1.05, .8, .55);
+    front(.27, .12, .13, shade); for (const s of [-1, 1]) add(pill(.01, .13), accent, s * .055, .43, .222, -.16);
+  } else if (O === 'stripe') {
+    for (const y of [.1, .22, .34, .46]) band(y, .055, accent); add(new T.TorusGeometry(.145, .045, 10, 26), cloth, 0, .56, 0, PI / 2); legs = mat('#4b648a');
+  } else if (O === 'jersey') {
+    front(.02, .42, .31, accent); add(new T.TorusGeometry(.15, .045, 10, 26), cloth, 0, .57, 0, PI / 2); band(.05, .04, accent); front(.07, .05, .4, mat('#3fd0a5'), .02, -.1); legs = cloth;
+  } else if (O === 'overall') {
+    band(.12, .2, cloth, .01); front(.25, .22, .3, cloth); front(.13, .08, .3, shade, .045);
+    for (const s of [-1, 1]) { add(rbox(.045, .3, .03, .01), cloth, s * .115, .47, .165, -.42, 0, s * .1); add(ball(.02, 10, 8), mat('#f2c14e'), s * .1, .4, .228); add(rbox(.045, .42, .03, .01), cloth, s * .1, .36, -.2, .2); }
+    sleeve = white; legs = cloth; shoe = mat('#b5482f');
+  } else if (O === 'coat') {
+    vneck(white); lapels(shade); flare(.36, .34, cloth); band(.12, .05, shade, .012); front(.06, .055, .12, mat('#f2c14e'), .045);
+    for (const y of [.02, .22]) for (const s of [-1, 1]) front(.03, .03, y, dark, .035, s * .07); shoe = mat('#3a2a22');
+  } else if (O === 'dress') {
+    flare(.43, .36, cloth); band(.07, .05, accent, .012); for (const s of [-1, 1]) add(ball(.085, 16, 10), accent, s * .07, .53, .14).scale.set(1, .4, .7);
+    for (const y of [.24, .34]) front(.03, .03, y, accent); legs = skin; shoe = shade;
+  } else if (O === 'hanbok') {
+    const under = mat('#' + new T.Color().setHSL((hsl.h + .42) % 1, .5, .42).getHexString()); flare(.46, .42, under); band(.1, .2, under, .012);
+    add(rbox(.045, .3, .025, .01), white, .045, .42, .214, -.16, .1, .5); add(rbox(.045, .2, .025, .01), white, -.07, .46, .2, -.16, -.2, -.5);
+    for (const [x, h, r] of [[.02, .36, .06], [.07, .28, -.12]]) add(rbox(.045, h, .02, .008), accent, x, .2, .262, -.1, 0, r); add(rbox(.1, .05, .04, .015), accent, .04, .36, .24, -.16); legs = white; shoe = under;
   }
   // 얼굴
-  head.position.y = .62; body.add(head);
-  mesh(ball(.35, 32, 24), skin, 0, .29, 0, head).scale.set(1.04, .97, .97);
-  const eyes = new T.Group();
+  const hd = (g, m, x, y, z, rx, ry, rz) => add(g, m, x, y, z, rx, ry, rz, head), eyes = new T.Group();
+  head.position.y = .62; body.add(head); hd(ball(.35, 32, 24), skin, 0, .29, 0).scale.set(1.04, .97, .97);
   eyes.position.y = .28; head.add(eyes);
   for (const s of [-1, 1]) {
-    mesh(ball(.07, 14, 10), skin, s * .355, .26, 0, head);
+    hd(ball(.07, 14, 10), skin, s * .355, .26, 0);
     mesh(ball(.046, 16, 12), dark, s * .128, 0, .316, eyes).scale.set(.85, 1.25, .5);
     mesh(ball(.014, 8, 6), glow('#fff'), s * .128 + .014, .026, .34, eyes);
-    const cheek = mesh(ball(.05, 12, 8), glow('#ff9c86', { transparent: true, opacity: .45 }), s * .212, .185, .262, head);
-    cheek.scale.set(1, .6, .3);
-    mesh(pill(.012, .06), hair, s * .13, .385, .315, head).rotation.z = PI / 2 + s * .12;
+    hd(ball(.05, 12, 8), glow('#ff9c86', { transparent: true, opacity: .45 }), s * .212, .185, .262).scale.set(1, .6, .3);
+    hd(pill(.012, .06), hair, s * .13, .385, .315, 0, 0, PI / 2 - s * .13);
   }
-  const mouth = mesh(ball(.04, 14, 10), '#8d3b32', 0, .16, .322, head);
+  const mouth = hd(ball(.04, 14, 10), mat('#8d3b32'), 0, .16, .322);
   mouth.scale.set(1, .25, .4);
-  // 머리카락과 소품
-  const top = mesh(new T.SphereGeometry(.375, 32, 20, 0, PI * 2, 0, PI * .5), hair, 0, .33, -.03, head);
-  top.scale.set(1.03, .95, 1); top.rotation.x = -.28;
-  if (L.style === 'short') for (const [x, r] of [[-.17, .5], [.02, .25], [.19, -.3]]) {
-    const f = mesh(ball(.125, 16, 12), hair, x, .545, .21, head);
-    f.scale.set(1.15, .62, .8); f.rotation.z = r;
+  // 머리카락
+  const S = L.hair, covered = L.hat === 'cap' || L.hat === 'beret', lump = (r, x, y, z, sx, sy, sz, rz = 0, rx = 0) => hd(ball(r, 18, 14), hair, x, y, z, rx, 0, rz).scale.set(sx, sy, sz);
+  const crown = hd(new T.SphereGeometry(.375, 32, 20, 0, PI * 2, 0, PI * .5), hair, 0, .33, -.03, -.28);
+  crown.scale.set(1.03, .95, 1);
+  const bangs = () => { for (const [x, r] of [[-.17, .5], [.02, .25], [.19, -.3]]) covered ? lump(.1, x, .455, .255, 1.15, .6, .6, r) : lump(.125, x, .545, .21, 1.15, .62, .8, r); };
+  const shell = () => hd(new T.SphereGeometry(.4, 32, 20, PI * .93, PI * 1.14, PI * .2, PI * .52), mat(L.hairColor, { side: T.DoubleSide }), 0, .27, -.01).scale.set(1.03, 1.06, 1);
+  if (S === 'short') bangs();
+  if (S === 'part' && covered) bangs();
+  if (S === 'part' && !covered) { lump(.17, -.16, .535, .17, 1.15, .62, .8, .62); lump(.2, .13, .56, .15, 1.2, .6, .9, -.42); lump(.1, .33, .4, .1, .5, 1.1, .9); lump(.1, -.33, .4, .1, .5, 1.1, .9); }
+  if (S === 'spiky') { if (covered) bangs(); else for (let i = 0; i < 9; i++) { const a = i / 8 * PI - PI / 2; hd(new T.ConeGeometry(.1, .24, 8), hair, Math.sin(a) * .26, .6 + Math.cos(a) * .08, .1 - (i % 3) * .13, .45 - (i % 3) * .4, 0, -a * .75); } }
+  if (S === 'curly') for (let i = 0; i < 46; i++) {
+    const y = 1 - i / 45 * 1.25, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (z > .35 && y < .62 || covered && y > .45) continue;
+    lump(.115, x * .36, .31 + y * .35, z * .36 - .02, 1, 1, 1);
   }
-  if (L.style === 'spiky') for (let i = 0; i < 9; i++) {
-    const a = i / 8 * PI - PI / 2;
-    mesh(new T.ConeGeometry(.1, .24, 8), hair, Math.sin(a) * .26, .6 + Math.cos(a) * .08, .1 - (i % 3) * .13, head).rotation.set(.45 - (i % 3) * .4, 0, -a * .75);
-  }
-  if (L.style === 'bob') {
-    const b = mesh(new T.SphereGeometry(.4, 32, 20, PI * .93, PI * 1.14, PI * .2, PI * .52), mat(L.hair, { side: T.DoubleSide }), 0, .27, -.01, head);
-    b.scale.set(1.03, 1.06, 1);
-    const f = mesh(ball(.2, 18, 12), hair, -.09, .51, .18, head);
-    f.scale.set(1.2, .5, .75); f.rotation.z = .25;
-  }
-  if (L.glasses) {
-    for (const s of [-1, 1]) mesh(new T.TorusGeometry(.088, .014, 8, 26), '#f3f6fb', s * .128, .28, .345, head);
-    mesh(rbox(.06, .016, .016, .005), '#f3f6fb', 0, .29, .355, head);
-  }
-  if (L.headset) {
-    mesh(new T.TorusGeometry(.385, .024, 8, 30, PI), '#3fd0a5', 0, .31, 0, head);
-    for (const s of [-1, 1]) mesh(tube(.085, .085, .07, 20), '#3fd0a5', s * .385, .27, 0, head).rotation.z = PI / 2;
-  }
-  if (L.cap) {
-    mesh(new T.SphereGeometry(.4, 30, 16, 0, PI * 2, 0, PI * .42), cloth, 0, .36, -.03, head).rotation.x = -.14;
-    const v = mesh(tube(.24, .26, .035, 26), cloth, 0, .48, .34, head);
-    v.rotation.x = .16; v.scale.z = .8;
-    mesh(ball(.035), '#ffffff', 0, .765, -.08, head);
-  }
+  if (S === 'bob' || S === 'long') { shell(); if (covered) bangs(); else { lump(.2, -.09, .51, .18, 1.2, .5, .75, .25); lump(.14, .2, .52, .17, 1.1, .5, .8, -.4); } }
+  if (S === 'long') { lump(.3, 0, -.02, -.23, 1.12, 1.25, .5); for (const s of [-1, 1]) lump(.1, s * .335, .02, .05, .7, 2.2, .9, s * .06); }
+  if (S === 'pony') { bangs(); lump(.1, .02, .6, -.36, 1, 1, 1); hd(new T.TorusGeometry(.075, .03, 8, 18), cloth, .03, .6, -.4, .5); lump(.15, .12, .42, -.5, .95, 1.7, .8, .38); lump(.09, .24, .18, -.5, .9, 1.4, .8, .3); for (const s of [-1, 1]) lump(.06, s * .34, .25, .12, .6, 2, .8); }
+  if (S === 'twin') { bangs(); for (const s of [-1, 1]) { hd(new T.TorusGeometry(.06, .028, 8, 18), cloth, s * .37, .36, -.06, 0, PI / 2, 0); lump(.12, s * .46, .2, -.06, .85, 1.75, .85, s * .28); lump(.07, s * .53, 0, -.06, .8, 1.3, .8, s * .15); } }
+  if (S === 'bun') { bangs(); covered ? lump(.17, 0, .34, -.42, 1, 1, 1) : lump(.18, 0, .77, -.07, 1, .95, 1); if (!covered) hd(new T.TorusGeometry(.12, .025, 8, 22), cloth, 0, .67, -.06, PI / 2 - .1); for (const s of [-1, 1]) lump(.05, s * .34, .24, .13, .6, 2, .7); }
+  // 소품
+  if (L.face === 'glasses') { for (const s of [-1, 1]) hd(new T.TorusGeometry(.088, .014, 8, 26), mat(L.hairColor === '#1b2029' ? '#f3f6fb' : '#2a2f38'), s * .128, .28, .345); hd(rbox(.06, .016, .016, .005), mat(L.hairColor === '#1b2029' ? '#f3f6fb' : '#2a2f38'), 0, .29, .355); }
+  if (L.face === 'shades') { const g = mat('#15181e', { roughness: .25 }); for (const s of [-1, 1]) { hd(rbox(.2, .13, .03, .012), g, s * .125, .28, .352, 0, s * .22); hd(rbox(.02, .025, .34, .008), g, s * .292, .3, .17, 0, -s * .365); } hd(rbox(.07, .025, .02, .008), g, 0, .315, .37); }
+  if (L.hat === 'headset') { hd(new T.TorusGeometry(S === 'curly' ? .44 : .395, .026, 8, 30, PI), mat('#3fd0a5'), 0, .31, 0); for (const s of [-1, 1]) hd(tube(.085, .085, .07, 20), mat('#3fd0a5'), s * .395, .27, 0, 0, 0, PI / 2); }
+  if (L.hat === 'cap') { hd(new T.SphereGeometry(.405, 30, 16, 0, PI * 2, 0, PI * .42), cloth, 0, .36, -.03, -.14); const v = hd(tube(.24, .26, .035, 26), cloth, 0, .48, .34, .16); v.scale.z = .8; hd(ball(.035), accent, 0, .765, -.08); }
+  if (L.hat === 'beret') { hd(ball(.4, 28, 18), cloth, .06, .62, -.05, -.12, 0, -.2).scale.set(1.04, .42, 1); hd(pill(.016, .05), cloth, .1, .81, -.06); }
+  if (L.hat === 'ribbon') { for (const s of [-1, 1]) hd(new T.ConeGeometry(.085, .17, 14), cloth, .2 + s * .085, .68, .12, 0, 0, s * PI / 2 - .35).scale.z = .55; hd(ball(.04, 12, 10), accent, .2, .68, .13); }
   // 팔다리
   const limb = (x, y, len, r, m, end, endR, parent) => {
     const g = new T.Group();
-    g.position.set(x, y, 0); parent.add(g);
-    mesh(pill(r, len), m, 0, -len / 2 - r * .3, 0, g);
-    g.end = mesh(ball(endR, 16, 12), end, 0, -len - r, 0, g);
+    g.position.set(x, y, 0); parent.add(g); mesh(pill(r, len), m, 0, -len / 2 - r * .3, 0, g); g.end = mesh(ball(endR, 16, 12), end, 0, -len - r, 0, g);
     return g;
   };
-  const armL = limb(.235, .47, .25, .072, cloth, skin, .082, body), armR = limb(-.235, .47, .25, .072, cloth, skin, .082, body);
-  const legL = limb(.115, 0, .27, .092, trousers, shoe, .105, hip), legR = limb(-.115, 0, .27, .092, trousers, shoe, .105, hip);
-  for (const l of [legL, legR]) { l.end.scale.set(.95, .62, 1.35); l.end.position.set(0, -.44, .045); }
-  // 말을 걸 상대로 고르면 발밑에 켜지는 고리
-  const ring = mesh(new T.RingGeometry(.5, .62, 48), glow(color, { transparent: true, opacity: 0, depthWrite: false }), 0, .05, 0, root);
+  const armL = limb(.235, .47, .25, .072, sleeve, skin, .082, body), armR = limb(-.235, .47, .25, .072, sleeve, skin, .082, body);
+  const legL = limb(.115, 0, .27, .092, legs, shoe, .105, hip), legR = limb(-.115, 0, .27, .092, legs, shoe, .105, hip);
+  for (const [l, s] of [[legL, 1], [legR, -1]]) { l.end.scale.set(.95, .62, 1.35); l.end.position.set(0, -.44, .045); if (O === 'jersey') mesh(rbox(.02, .3, .04, .008), accent, s * .088, -.17, 0, l); }
+  for (const [a, s] of [[armL, 1], [armR, -1]]) {
+    if (O === 'jersey') mesh(rbox(.02, .28, .04, .008), accent, s * .068, -.14, 0, a);
+    if (O === 'stripe') for (const y of [-.06, -.18]) mesh(tube(.077, .077, .05), accent, 0, y, 0, a);
+    if (O === 'suit' || O === 'hanbok') mesh(tube(.076, .076, .04), white, 0, -.265, 0, a);
+    if (O === 'coat') mesh(tube(.079, .079, .05), shade, 0, -.25, 0, a);
+  }
+  // 답할 AI로 고르면 발밑에 켜지는 고리
+  const ring = mesh(new T.RingGeometry(.5, .62, 48), glow(tag, { transparent: true, opacity: 0, depthWrite: false }), 0, .05, 0, root);
   ring.rotation.x = -PI / 2;
   root.traverse(o => { o.userData.who = id; });
-  return { id, root, hip, body, head, eyes, mouth, armL, armR, legL, legR, ring, sit: 1, face: 0, path: [], phase: Math.random() * 9,
-    blink: 2 + Math.random() * 3, state: 'idle', place: 'seat', talk: 0 };
+  return { id, root, hip, body, head, eyes, mouth, armL, armR, legL, legR, ring, skirt };
 }
+const soul = () => ({ sit: 1, face: 0, path: [], phase: Math.random() * 9, blink: 2 + Math.random() * 3, state: 'idle', place: 'seat', talk: 0 });   // 겉모습을 바꿔도 이어지는 상태
 
 function chair(color) {
   const g = new T.Group(), m = mat('#39414d');
@@ -313,7 +360,8 @@ export function create(el, { pick }) {
   cv.setAttribute('aria-label', '3D 회의실. 방향키로 내 캐릭터를 움직일 수 있습니다');
   tags.className = 'tags'; el.prepend(cv, tags);
   const cam = new T.PerspectiveCamera(34, 1, .1, 80), HOME = { yaw: 0, tilt: .48, zoom: 1 }, view = { ...HOME }, aim = V(0, 1.2, -.9), ray = new T.Raycaster(), keys = new Set();
-  let scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
+  const FIT = { x: -3.2, z: 3.3 }, WIDE = 350;     // 꾸밀 때 모델이 서는 곳, 꾸미기 창의 폭
+  let model = null, sitting = null, scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
 
   function world() {
     scene?.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.shadow?.dispose(); });
@@ -335,7 +383,7 @@ export function create(el, { pick }) {
     });
     all.push({ m: me, x: 1.2, z: TABLE.z + .5, ex: 1.05, ez: TABLE.z - .5 });
     for (const { m, x, z, ex, ez } of all) {
-      const face = m.id === 'me' ? Math.atan2(-.5, -2) : Math.atan2(ex * .45 - x, 2.6 - z), c = chair(m.color), pc = laptop(m.color), p = person(m.id, m.color);
+      const face = m.id === 'me' ? Math.atan2(-.5, -2) : Math.atan2(ex * .45 - x, 2.6 - z), c = chair(m.color), pc = laptop(m.color), p = { ...person(m.id, m.color), ...soul() };
       pc.position.set(ex, TABLE.top + .015, ez); pc.rotation.y = Math.atan2(ex - x, ez - z) + PI;
       p.root.position.set(x, 0, z); p.face = face; scene.add(c, pc, p.root); people[m.id] = p;
       seats[m.id] = { x, z, face, chair: c, pc, out: { x: x - Math.sin(face) * .95, z: z - Math.cos(face) * .95 } };
@@ -368,9 +416,13 @@ export function create(el, { pick }) {
     }
     return { x, z };
   }
-  function standUp(p) {
-    if (p.place === 'seat') { const o = clear(seats.me.out.x, seats.me.out.z); p.root.position.set(o.x, 0, o.z); p.sit = 0; }
-    p.place = 'free'; p.want = undefined;
+  function standUp(p) { p.place = 'free'; p.want = undefined; }
+  function sit() {        // 앉기 버튼: 내 의자로 걸어가 앉거나, 앉아 있으면 일어선다
+    const s = seats.me, p = people.me;
+    if (!p) return;
+    if (p.place !== 'seat') return walkTo(s.x, s.z);
+    standUp(p); p.path = [{ ...s.out, face: s.face }];
+    if (CALM.matches) settle(p);
   }
   function walkTo(x, z) {
     const p = people.me, s = seats.me, home = Math.hypot(x - s.x, z - s.z) < .6, t = clear(x, z);
@@ -380,11 +432,52 @@ export function create(el, { pick }) {
     if (CALM.matches) { settle(p); if (home) p.place = 'seat'; }
   }
 
+  // ---------- 꾸미기 ----------
+  const panel = document.createElement('section');
+  panel.className = 'dress'; panel.hidden = true; panel.setAttribute('aria-label', '캐릭터 꾸미기'); el.append(panel);
+  function drop(p) { scene.remove(p.root); p.root.traverse(o => o.geometry?.dispose()); }
+  function redress(id) {      // 움직이던 상태는 그대로 두고 겉모습만 바꾼다
+    const old = people[id], m = [...data.members, data.me].find(x => x.id === id);
+    if (old) { const n = person(id, m.color); n.root.position.copy(old.root.position); n.root.rotation.copy(old.root.rotation); n.hip.position.copy(old.hip.position); drop(old); people[id] = { ...old, ...n }; scene.add(n.root); }
+  }
+  function tryOn(id) {        // 앞에 세워 두고 보는 모델
+    const face = model?.face ?? .25;
+    if (model) drop(model);
+    model = { ...person(id, '#fff'), id, face, hop: 1 }; model.root.position.set(FIT.x, 0, FIT.z); scene.add(model.root);
+  }
+  function drawPanel(id, focus) {
+    const L = lookOf(id), all = [data.me, ...data.members], top = panel.querySelector('.parts')?.scrollTop || 0;
+    const chip = (k, v, name) => `<button data-part="${k}" data-val="${v}" aria-pressed="${L[k] === v}"${name ? `>${name}` : ` class="dot" style="--c:${v}" aria-label="${PARTS[k][0]} ${choices(k).indexOf(v) + 1}번">`}</button>`;
+    panel.innerHTML = `<header><b>캐릭터 꾸미기</b><button data-act="close" aria-label="꾸미기 닫기">×</button></header><div class="chips who">${all.map(() => `<button data-who></button>`).join('')}</div><div class="parts">` +
+      Object.entries(PARTS).map(([k, [name, o]]) => `<h4>${name}</h4><div class="chips">${Array.isArray(o) ? o.map(v => chip(k, v)).join('') : Object.entries(o).map(([v, n]) => chip(k, v, n)).join('')}</div>`).join('') +
+      '</div><footer><button data-act="random">무작위</button><button data-act="reset">처음 모습</button><button class="pri" data-act="close">완료</button></footer>';
+    panel.querySelectorAll('[data-who]').forEach((b, i) => { b.textContent = all[i].name; b.dataset.who = all[i].id; b.setAttribute('aria-pressed', all[i].id === id); });
+    panel.querySelector('.parts').scrollTop = top;
+    if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
+  }
+  function dress(id) {
+    if (!data) return;
+    const open = !!id; panel.hidden = !open; el.classList.toggle('dressing', open); keys.clear();
+    if (open) { tryOn(id); drawPanel(id, `[data-who="${id}"]`); } else if (model) { drop(model); model = null; el.querySelector('#dress')?.focus(); }
+  }
+  panel.onclick = e => {
+    const b = e.target.closest('button'), d = b?.dataset;
+    if (!b) return;
+    if (d.act === 'close') return dress(null);
+    if (d.who) return dress(d.who);
+    const id = model.id;
+    if (d.part) setLook(id, { ...lookOf(id), [d.part]: d.val });
+    else if (d.act === 'random') setLook(id, Object.fromEntries(Object.keys(PARTS).map(k => { const c = choices(k); return [k, c[Math.floor(Math.random() * c.length)]]; })));
+    else if (d.act === 'reset') setLook(id, null);
+    redress(id); tryOn(id); drawPanel(id, d.part ? `[data-part="${d.part}"][data-val="${d.val}"]` : `[data-act="${d.act}"]`);
+  };
+  panel.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); dress(null); } };
+
   // ---------- 대화 내용 반영 ----------
   function update(d) {
     data = d;
     const key = JSON.stringify([d.room, d.members.map(m => [m.id, m.color])]), fresh = key !== sig;
-    if (fresh) { arrange(d.members, d.me); sig = key; }
+    if (fresh) { if (model) dress(null); arrange(d.members, d.me); sig = key; }
     for (const m of [...d.members, d.me]) {
       const p = people[m.id], u = ui[m.id], me = m.id === 'me', live = m.state === 'running';
       if (!me) { go(p, live ? m.place : 'seat'); if (fresh) settle(p); }
@@ -471,6 +564,7 @@ export function create(el, { pick }) {
     seat.chair.position.set(seat.x - Math.sin(seat.face) * back, 0, seat.z - Math.cos(seat.face) * back); seat.chair.rotation.y = seat.face;
     p.root.rotation.y = p.face; p.hip.position.y = .52 + s * .08 + (walking ? Math.abs(Math.cos(t * 11)) * .05 : 0);
     p.legL.rotation.x = -s * 1.45 + w * .75; p.legR.rotation.x = -s * 1.45 - w * .75;
+    if (p.skirt) p.skirt.scale.y = 1 - s * .5;       // 앉으면 치마와 코트 자락이 접힌다
     p.body.rotation.x = ease(p.body.rotation.x, working ? .1 : 0, 6, dt); p.body.scale.y = 1 + Math.sin(t * 1.9) * .009;
     let aL = -w * .7, aR = w * .7, zL = .14, zR = -.14, hx = 0, hy = Math.sin(t * .5) * .22, hz = 0;
     if (working) {
@@ -495,6 +589,12 @@ export function create(el, { pick }) {
     p.ring.material.opacity = ease(p.ring.material.opacity, p.picked ? .95 : 0, 8, dt);
   }
 
+  function poseModel(dt) {
+    const m = model, t = CALM.matches ? 0 : clock;
+    m.hop = Math.max(0, m.hop - dt * 2.5); const up = CALM.matches ? 0 : Math.sin(m.hop * PI);
+    m.root.rotation.y = m.face + Math.sin(t * .8) * .18; m.hip.position.y = .52 + up * .1; m.body.scale.y = 1 + Math.sin(t * 1.9) * .009;
+    m.armL.rotation.z = .16 + up * .5; m.armR.rotation.z = -.16 - up * .5; m.mouth.scale.y = .3 + up * .5; m.head.rotation.z = Math.sin(t * 1.1) * .04;
+  }
   // 이름표와 말풍선을 머리 위에 붙이고, 서로 겹치지 않게 옮긴다
   const tmp = V();
   function label() {
@@ -524,11 +624,16 @@ export function create(el, { pick }) {
     }
   }
   function camera(dt) {
-    const want = { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 21.5 / cam.aspect) * view.zoom }, n = view.now ||= { ...want };
-    for (const k in want) n[k] = ease(n[k], want[k], 8, dt);
+    const want = { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 21.5 / cam.aspect) * view.zoom, x: aim.x, y: aim.y, z: aim.z };
+    if (model) {        // 꾸미기 창에 가리지 않는 쪽 가운데에 모델을 크게 보여 준다
+      const far = 4.7, w = Math.min(WIDE, W * .56);
+      Object.assign(want, { yaw: 0, tilt: .13, far, x: FIT.x + w / W * Math.tan(cam.fov * PI / 360) * far * cam.aspect, y: .95, z: FIT.z });
+    }
+    const n = view.now ||= { ...want };
+    for (const k in want) n[k] = ease(n[k], want[k], CALM.matches ? 1e3 : 7, dt);
     const r = Math.cos(n.tilt) * n.far;
-    cam.position.set(aim.x + Math.sin(n.yaw) * r, aim.y + Math.sin(n.tilt) * n.far, aim.z + Math.cos(n.yaw) * r);
-    cam.lookAt(aim); cam.updateMatrixWorld();
+    cam.position.set(n.x + Math.sin(n.yaw) * r, n.y + Math.sin(n.tilt) * n.far, n.z + Math.cos(n.yaw) * r);
+    cam.lookAt(n.x, n.y, n.z); cam.updateMatrixWorld();
   }
   function frame(now) {
     if (!on) return;
@@ -546,7 +651,10 @@ export function create(el, { pick }) {
     set.leds.forEach((m, i) => m.color.set(CALM.matches ? '#4fc98f' : busy ? (Math.sin(clock * 9 + i * 1.7) > 0 ? '#5dffb0' : '#ffb84d') : Math.sin(clock * 1.2 + i) > .6 ? '#4fc98f' : '#2f6b50'));
     for (const p of all) seats[p.id].pc.glow.color.set(p.state === 'running' && p.place === 'seat' ? '#9fe0ff' : '#33404f');
     if (!people.me.path.length) marker.material.opacity = Math.max(0, marker.material.opacity - dt * 2);
-    camera(dt); label(); gl.render(scene, cam);
+    const seated = people.me.place === 'seat', b = el.querySelector('#sit');
+    if (b && seated !== sitting) { sitting = seated; b.textContent = seated ? '일어서기' : '앉기'; }
+    if (model) poseModel(dt);
+    camera(dt); if (!model) label(); gl.render(scene, cam);
   }
   function resize() {
     W = el.clientWidth; H = el.clientHeight;
@@ -562,31 +670,32 @@ export function create(el, { pick }) {
     return ray.intersectObjects(scene.children, true).find(h => h.object !== marker);
   };
   let drag = null;
-  cv.onpointerdown = e => { if (!e.button) { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, tilt: view.tilt }; } };
+  cv.onpointerdown = e => { if (!e.button) { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, tilt: view.tilt, face: model?.face }; } };
   cv.onpointermove = e => {
-    if (!drag) { const id = what(e)?.object.userData.who; cv.style.cursor = id && id !== 'me' ? 'pointer' : 'grab'; return; }
+    if (!drag) { const id = !model && what(e)?.object.userData.who; cv.style.cursor = id && id !== 'me' ? 'pointer' : 'grab'; return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 5) drag.moved = true;
+    if (model) { if (drag.face !== undefined) model.face = drag.face + dx * .012; return; }
     if (drag.moved) { view.yaw = Math.max(-.35, Math.min(.9, drag.yaw - dx * .005)); view.tilt = Math.max(.2, Math.min(1.15, drag.tilt + dy * .004)); cv.style.cursor = 'grabbing'; }
   };
   cv.onpointerup = e => {
-    const d = drag, h = d && !d.moved && what(e), id = h && h.object.userData.who;
+    const d = drag, h = d && !d.moved && !model && what(e), id = h && h.object.userData.who;
     drag = null;
     if (id && id !== 'me') pick(id);
     else if (h && !id && h.point.y < .6) walkTo(h.point.x, h.point.z);
   };
   cv.onpointercancel = () => { drag = null; };
-  cv.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.max(.5, Math.min(1.3, view.zoom * (1 + Math.sign(e.deltaY) * .08))); }, { passive: false });
-  cv.onkeydown = e => { if (e.key.startsWith('Arrow')) { e.preventDefault(); keys.add(e.key); } };
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (!model) view.zoom = Math.max(.5, Math.min(1.3, view.zoom * (1 + Math.sign(e.deltaY) * .08))); }, { passive: false });
+  cv.onkeydown = e => { if (e.key.startsWith('Arrow') && !model) { e.preventDefault(); keys.add(e.key); } };
   cv.onkeyup = e => keys.delete(e.key);
   cv.onblur = () => keys.clear();
-  DARK.addEventListener('change', () => { world(); if (data) update(data); });
+  DARK.addEventListener('change', () => { const id = model?.id; model = null; world(); if (data) update(data); if (id) dress(id); });
   world();
   document.fonts.load('800 92px Pretendard', '가').then(() => { if (data) drawBoard(data.board); }, () => {});
   return {
     update,
     show(v) { if (v === on) return; on = v; keys.clear(); if (v) { last = performance.now(); raf = requestAnimationFrame(frame); } else cancelAnimationFrame(raf); },
-    home() { Object.assign(view, HOME); },
+    home() { Object.assign(view, HOME); }, sit, dress: () => dress('me'),
     look: id => { const p = people[id]; return p && { place: p.place, x: p.root.position.x, z: p.root.position.z, walking: p.path.length > 0 }; },
   };
 }

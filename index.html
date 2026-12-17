@@ -82,11 +82,18 @@ header{display:flex;align-items:center;gap:8px;padding:14px 26px;background:var(
 .say.mine{background:var(--me);color:var(--meink);border-top:0;max-width:230px}.say.mine::after{display:none}.say.mine .cut{-webkit-line-clamp:2}.say.bad{color:var(--err)}.say.wait{display:flex;gap:9px;align-items:center;color:var(--sub);font-size:13px}.say[hidden]{display:none}.tag,.say{z-index:1}.say.mine{z-index:0}.say:hover,.say:focus-visible{z-index:2}
 #stage{container-type:size}@container (max-width:760px) or (max-height:330px){.say{max-width:185px;font-size:13px;padding:6px 11px}.say .cut{-webkit-line-clamp:2}}@container (max-height:330px){.say{display:none}}
 .pad{pointer-events:none;position:absolute;right:14px;bottom:12px;display:flex;gap:8px;align-items:center}.pad button{pointer-events:auto;background:var(--card);box-shadow:0 3px 12px #0b162333}.pad span{font-size:12.5px;color:var(--onsky);margin-right:4px}
+.notes .pad span,.dressing .tags,.dressing .pad{display:none}
+.dress{position:absolute;right:14px;top:14px;bottom:14px;width:min(336px,54%);display:flex;flex-direction:column;background:var(--card);border-radius:20px;box-shadow:0 8px 30px #0b162344;overflow:hidden;z-index:3}
+.dress header{padding:12px 12px 8px 18px;border:0;background:none}.dress header b{flex:1;font-size:17px;font-weight:800}.dress header button{width:34px;height:34px;padding:0;font-size:21px;font-weight:400;line-height:1}
+.dress .parts{flex:1;min-height:0;overflow-y:auto;padding:0 18px 14px}.dress h4{margin:14px 0 6px;font-size:13px;font-weight:500;color:var(--sub)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:5px 11px;font-size:13.5px;font-weight:500}.chips button[aria-pressed=true]{background:var(--go);color:var(--goink);font-weight:700}.chips.who{padding:0 18px 10px;border-bottom:1px solid var(--line)}
+.chips .dot{width:30px;height:30px;padding:0;border-radius:50%;background:var(--c)!important;border:1px solid #8886}.chips .dot[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.dress footer{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}.dress footer button{flex:1;padding:8px 4px}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--onsky)}
 #folder{max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 입력 */
-footer{background:var(--card);padding:12px 26px 12px}footer>div{max-width:860px;margin:0 auto}
+main>footer{background:var(--card);padding:12px 26px 12px}main>footer>div{max-width:860px;margin:0 auto}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}#call{display:contents}
 .person{display:flex;gap:8px;align-items:center;padding:5px 13px 5px 5px;border-radius:15px;background:var(--soft);color:var(--sub)}.person .av{opacity:.45}
 .person[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}.person[aria-pressed=true] .av{opacity:1}.person[aria-pressed=true]:disabled,#work[aria-checked=true]:disabled{opacity:1}
@@ -110,12 +117,12 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 @media(max-width:1180px){#info{position:fixed;right:0;top:78px;bottom:0;background:var(--card);z-index:2;box-shadow:-10px 0 34px #0003}}
 @media(max-width:1180px){.pad span{display:none}}
 @media(max-width:820px){.in3d #mid{flex-direction:column}.in3d #mid>#log{flex:1.2;width:auto;min-height:0;border-left:0;border-top:1px solid var(--line)}body{grid-template-columns:var(--side,312px) minmax(0,1fr)}#slim,#grip{display:none}#log,footer,header{padding-left:14px;padding-right:14px}.ways{grid-template-columns:1fr}}
-@media(max-height:720px){.in3d footer{padding-top:8px;padding-bottom:6px}}
+@media(max-height:720px){.in3d main>footer{padding-top:8px;padding-bottom:6px}}
 @media(prefers-reduced-motion:reduce){.dots i{animation:none}.flash .bub,.flash .b{animation:none;box-shadow:0 0 0 4px var(--agy)}}
 </style></head><body>
 <nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
 <main><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
-<div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="log"></div></div>
+<div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="log"></div></div>
 <footer><div><div class="tools"><span id="call"></span></div><div id="replying" hidden></div>
 <div class="box"><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
@@ -327,6 +334,8 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(d.scene){in3d=d.scene==='1';keep.scene=d.scene;lastKey='';drawLog();drawStage();await openStage();if(!in3d)$('#log').scrollTop=1e9}
   else if(b.id==='notes')showNotes(!notes);
   else if(b.id==='home')stage?.home();
+  else if(b.id==='sit')stage?.sit();
+  else if(b.id==='dress')stage?.dress();
   else if(d.order==='lead'){if(order==='lead'||await ask('팀장 모드를 켤까요?','클로드가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고치며, 코덱스가 프로그램을 실행합니다. 중간에 허락을 묻지 않지만 언제든 중지할 수 있습니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업합니다.','켜기'))order='lead';drawCall();t.focus()}
   else if(d.order){order=keep.order=d.order;if(d.everyone||who().length<2)pick(able());drawCall();t.focus()}
   else if(d.open){open[d.open]=1;drawLog()}
