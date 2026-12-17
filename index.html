@@ -99,6 +99,9 @@ main>footer{background:var(--card);padding:12px 26px 12px}main>footer>div{max-wi
 .person{display:flex;gap:8px;align-items:center;padding:5px 13px 5px 5px;border-radius:15px;background:var(--soft);color:var(--sub)}.person .av{opacity:.45}
 .person[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}.person[aria-pressed=true] .av{opacity:1}.person[aria-pressed=true]:disabled,#work[aria-checked=true]:disabled{opacity:1}
 #work{display:flex;gap:8px;align-items:center;background:none;padding:5px 4px;color:var(--sub)}#work i{width:36px;height:20px;border-radius:10px;background:var(--line);position:relative}#work i::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}#work[aria-checked=true]{color:var(--err)}#work[aria-checked=true] i{background:var(--err)}#work[aria-checked=true] i::after{left:18px}
+.duo{display:inline-flex;border-radius:15px;background:var(--soft)}.duo .person{background:none}
+.mdl{background:none;border-radius:0 15px 15px 0;border-left:1px solid var(--line);padding:5px 12px 5px 10px;font-size:13px;font-weight:500;color:var(--sub);white-space:nowrap}.mdl:hover{color:var(--ink)}.mdl::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 7px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.mdl.alone{border:0;border-radius:15px;background:var(--soft)}.mdl b{color:var(--err);font-weight:600}
+dialog .chips{margin-top:2px}dialog .fine{margin:6px 0 0;font-size:13px;color:var(--sub);line-height:1.6}
 .box{display:flex;gap:10px;align-items:flex-end;background:var(--soft);border-radius:18px;padding:7px 7px 7px 10px}.box:focus-within{box-shadow:0 0 0 2px var(--ink)}
 .box textarea{background:none;resize:none;padding:7px 6px;outline:none;max-height:220px;min-height:40px}.box button{border-radius:13px;padding:9px 20px;flex:none}
 #replying{display:flex;align-items:center;gap:6px;margin-bottom:6px}#replying .quote{flex:1;margin:0;max-width:none;background:var(--soft)}#replying button{flex:none}
@@ -148,7 +151,7 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 <script>
 let in3d=localStorage.scene!=='0',notes=localStorage.notes==='1',stage=null;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const keep=localStorage,ORDERS={sequence:['이어서','앞 사람의 답을 보고 차례로 답합니다'],parallel:['각자','서로 보지 않고 동시에 답합니다'],council:['회의','각자 의견을 내고 서로 검토한 뒤 결론을 하나로 모읍니다'],lead:['팀장','클로드가 만들고 코덱스가 실행해 보며, 될 때까지 클로드가 고칩니다']},LEAD=['claude','codex'],RUNS=3;
+const keep=localStorage,ORDERS={sequence:['이어서','앞 사람의 답을 보고 차례로 답합니다'],parallel:['각자','서로 보지 않고 동시에 답합니다'],council:['회의','각자 의견을 내고 서로 검토한 뒤 결론을 하나로 모읍니다'],lead:['팀장','클로드가 만들고 마무리합니다. 실행이 꼭 필요할 때만 다른 AI를 부릅니다']},RUNS=3,ran=m=>m.lead?.job?m.lead.job==='run':m.who==='codex';
 const STAGES={opinion:'각자 의견',review:'서로 검토',final:'결론'},LIVE=['running','queued'],ALL='모두',LOW=20;
 let S={members:[],rooms:[]},cur=location.hash.slice(1)||keep.room||'',room=null,order=ORDERS[keep.order]&&keep.order!=='lead'?keep.order:'sequence',view=keep.view||'list',lastKey='',drafts={},work=false,notesW=+localStorage.notesW||560,
   tabs={},reply=null,texts={},query='',hits=null,infoOpen=innerWidth>1180&&keep.panel==='1',picks=JSON.parse(keep.picks||'{}'),once=null,open={},folded=keep.folded==='1';
@@ -223,17 +226,17 @@ function drawAns(m){const a=ai(m.who),fold=m.status==='done'&&m.text.length>1200
   else if(m.status==='running')b=`<div class="text wait"><span class="dots" role="img" aria-label="답변 작성 중"><i></i><i></i><i></i></span><span data-since="${m.started}"></span></div>`;
   else if(m.status==='error')b=`<div class="text err">${esc(m.text)}</div>`;
   else b=`<div class="text">${md(m.text)}</div>${fold?`<button class="more" data-open="${m.id}">전체 보기</button>`:''}`;
-  return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
+  return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}${m.model?`<span class="used" title="이 답을 쓴 모델">${esc(m.model)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
 function drawRound(r){const u=r.ask,council=r.ans.some(m=>m.stage);let list=r.ans,bar='';
   if(council){const now=Object.keys(STAGES).find(s=>r.ans.some(m=>m.stage===s&&LIVE.includes(m.status))),tab=tabs[u.id]||now||'final';list=r.ans.filter(m=>m.stage===tab);
     bar=`<b>회의</b><span class="seg" role="group" aria-label="회의 단계">${Object.entries(STAGES).map(([k,n],i)=>`<button data-tab="${k}" data-of="${u.id}" aria-pressed="${k===tab}">${i+1}. ${n}${k===now?' 중':''}</button>`).join('')}</span>`}
-  const led=u?.lead;if(led){const n=list.filter(m=>m.who==='codex').length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
+  const led=u?.lead;if(led){const n=list.filter(ran).length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
   const many=list.length>1&&!led,wide=many&&view==='cols'&&!tight(),to=[...new Set(r.ans.map(m=>ai(m.who).name))].join(', ');
   if(many)bar+=`<span class="sp"></span><span class="seg" role="group" aria-label="답변 보기 방식"><button data-view="list" aria-pressed="${!wide}">이어 보기</button><button data-view="cols" aria-pressed="${wide}">나란히</button></span>`;
   return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div><div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}<div class="${wide?'cols':''}">${list.map(drawAns).join('')}</div></div></section>`}
 function emptyText(dm){
   if(dm)return dm.ready?`<h3>${esc(dm.name)}와 1:1 대화</h3><p>${esc(dm.role)}</p>`:dm.needLogin?LOGIN:'<h3>설치가 필요합니다</h3><p>이 AI는 아직 이 PC에 설치되어 있지 않습니다.</p>';
-  const ways=[['lead','클로드 팀장에게 맡기기','할 일만 적으면 클로드가 만들고, 코덱스가 실행해 보고, 클로드가 고칩니다. 프로그램이나 파일을 만들 때 좋습니다.'],['sequence','차례로 이어 가기','앞 사람의 답을 보고 다음 사람이 이어서 답합니다. 조사하고, 쓰고, 검수받을 때 좋습니다.'],['parallel','각자 답 받기','서로 보지 않고 동시에 답합니다. 여러 시안을 나란히 비교할 때 좋습니다.'],['council','회의로 결정하기','각자 의견을 내고 서로 검토한 뒤 결론 하나로 모읍니다. 중요한 결정에 좋습니다.']];
+  const ways=[['lead','클로드 팀장에게 맡기기','할 일만 적으면 클로드가 만들고 마무리까지 합니다. 코덱스는 실행이 꼭 필요할 때만 부릅니다. 프로그램이나 파일을 만들 때 좋습니다.'],['sequence','차례로 이어 가기','앞 사람의 답을 보고 다음 사람이 이어서 답합니다. 조사하고, 쓰고, 검수받을 때 좋습니다.'],['parallel','각자 답 받기','서로 보지 않고 동시에 답합니다. 여러 시안을 나란히 비교할 때 좋습니다.'],['council','회의로 결정하기','각자 의견을 내고 서로 검토한 뒤 결론 하나로 모읍니다. 중요한 결정에 좋습니다.']];
   return `<h3>무엇을 함께 해볼까요?</h3><p>방식을 고르고 아래에 질문을 쓰세요.</p><div class="ways">${ways.map(([k,n,d])=>`<button data-order="${k}" data-everyone="1"><b>${n}</b><small>${d}</small></button>`).join('')}</div>`}
 const LOGIN='<h3>로그인이 필요합니다</h3><p>메타 계정으로 로그인하면 바로 쓸 수 있습니다.</p><button class="pri" id="museLogin">뮤즈 로그인</button>';
 let newest=''; // 마지막 질문. 그보다 앞선 긴 답변은 접어 둔다
@@ -276,7 +279,7 @@ function drawStage(){
     return {id:m.id,name:m.name,color:tint(m.id),can:m.ready&&!dm&&!leading(),picked:w.includes(m.id),state:on?'running':wait?'queued':end?.status==='error'?'error':'idle',place,doing:text,since:on?.started,live:on?.id,say:end&&say(end)}});
   const now=Object.keys(STAGES).findIndex(s=>A.some(m=>m.stage===s&&LIVE.includes(m.status))),meet=A.some(m=>m.stage),left=A.some(m=>LIVE.includes(m.status));
   stage.update({room:cur,members,me:{id:'me',name:'나',color:'#e0b400',state:'idle',say:u&&say(u)},
-    board:{title:dm?ai(r.ai).name+'와 1:1 대화':r.title,text:u?.lead?`팀장 모드, 실행 ${A.filter(m=>m.who==='codex').length}/${RUNS}번`+(left?'':'. 끝났습니다'):r.goal||(u?flat(u.text).slice(0,120):'무엇을 함께 해볼까요?'),...(meet?{steps:Object.values(STAGES),now:now<0?3:now}:{})}});tick()}
+    board:{title:dm?ai(r.ai).name+'와 1:1 대화':r.title,text:u?.lead?`팀장 모드, 실행 ${A.filter(ran).length}/${RUNS}번`+(left?'':'. 끝났습니다'):r.goal||(u?flat(u.text).slice(0,120):'무엇을 함께 해볼까요?'),...(meet?{steps:Object.values(STAGES),now:now<0?3:now}:{})}});tick()}
 async function openStage(){
   if(!in3d||stage)return;
   try{const m=await import('/3d/room.js?v='+(S.version||''));stage||=m.create($('#stage'),{pick:id=>{const b=$(`#call [data-pick="${id}"]`);if(b&&!b.disabled)b.click()}});$('#loading').hidden=true;drawStage()}
@@ -284,6 +287,7 @@ async function openStage(){
 
 // ---------- 입력 ----------
 // 답할 AI: 글에 쓴 @이름 > 답장 상대 > 이 방에서 골라 둔 얼굴
+const usable=k=>able().includes(k)&&!ai(k).short,boss=()=>['claude','agy'].find(usable)||['claude','agy'].find(k=>able().includes(k)); // 마무리는 클로드, 사용량이 부족하면 안티그래비티
 const able=()=>mates().filter(m=>m.ready&&!m.manual).map(m=>m.id);
 function typed(){const t=$('#text').value;
   if(t.includes('@'+ALL))return able();
@@ -293,22 +297,23 @@ const who=()=>{const t=typed();return t.length?t:picked()},leading=()=>room?.kin
 function pick(list){if(once)once=list;else{picks[cur]=list;keep.picks=JSON.stringify(picks)}}
 function hint(dm){
   if(dm)return work?'작업 모드: 이 방의 폴더에서 파일을 실제로 고칩니다':'';
-  if(leading()){const no=LEAD.filter(k=>!able().includes(k)).map(k=>ai(k).name);return no.length?`팀장 모드를 쓰려면 이 방에 ${no.join(', ')}도 있어야 합니다`:`클로드가 이 방의 폴더에서 파일을 만들고 고치며, 코덱스는 실행만 합니다 (최대 ${RUNS}번). 클로드를 여러 번 불러 사용량이 더 듭니다`}
-  const w=who(),n=w.map(k=>ai(k).name),list=n.join(', ');if(!w.length)return '지금 답할 수 있는 AI가 없습니다';
+  if(leading()){const b=boss(),k=info().commands&&usable('agy')?'agy':usable('codex')?'codex':'';return !b?'팀장 모드를 쓰려면 이 방에 클로드나 안티그래비티가 있어야 합니다':`${b==='agy'&&ai('claude').short?'클로드의 사용량이 부족해 ':''}${ai(b).name}가 이 방의 폴더에서 파일을 만들고 고칩니다. `+(k&&k!==b?`실행이 꼭 필요할 때만 ${ai(k).name}를 부릅니다 (최대 ${RUNS}번)`:k?'필요한 명령도 직접 실행합니다':'실행해 줄 AI가 없어 시험은 하지 못합니다')}
+  const swap=who().includes('claude')&&ai('claude').short&&usable('agy'),w=mode()==='council'?who():[...new Set(who().map(k=>swap&&k==='claude'?'agy':k))],n=w.map(k=>ai(k).name),list=n.join(', ');if(swap&&mode()!=='council')return `클로드의 사용량이 부족해 안티그래비티가 대신합니다 (${list})`;if(!w.length)return '지금 답할 수 있는 AI가 없습니다';
   if(work)return `작업 모드: ${list} 순서로 이 방의 폴더에서 파일을 실제로 고칩니다`;
   if(mode()==='council'){const g=w.filter(k=>!ai(k).manual);if(g.length<2)return '회의를 하려면 바로 답할 수 있는 AI를 2명 이상 골라 주세요'+(S.members.some(m=>m.manual)?' (피클 제외)':'');w.splice(0,9,...g)}
   if(w.length===1&&ai(w[0]).manual)return '피클에게 보낼 글을 만들어 줍니다. 앱에는 직접 붙여넣어야 합니다';
   if(w.length<2)return `${list} 혼자 답합니다. 얼굴을 더 누르면 함께 답합니다`;
-  return {sequence:`${n.join(' → ')} 순서로, 앞 답변을 보고 이어서 답합니다`,parallel:`${list} 서로 보지 않고 동시에 답합니다`,council:`${w.map(k=>ai(k).name).join(', ')} 회의 후 ${ai(w.includes('claude')?'claude':w[0]).name} 결론. AI를 ${w.length*2+1}번 불러 사용량이 더 듭니다`}[mode()]}
+  return {sequence:`${n.join(' → ')} 순서로, 앞 답변을 보고 이어서 답합니다`,parallel:`${list} 서로 보지 않고 동시에 답합니다`,council:`${w.map(k=>ai(k).name).join(', ')} 회의 후 ${ai(boss()||w[0]).name} 결론. AI를 ${w.length*2+1}번 불러 사용량이 더 듭니다`}[mode()]}
+const mdl=(m,c='')=>m.modelLabel?`<button class="mdl ${c}" data-model="${m.id}" title="${esc(m.name)}의 모델${m.id==='agy'?'과 권한':''} 바꾸기">${esc(m.modelLabel)}${m.id==='agy'&&info().commands?' <b>명령 허용</b>':''}</button>`:'';
 function drawCall(){
   if(!room)return;const busy=room.messages.some(m=>LIVE.includes(m.status)),dm=room.kind==='dm'&&ai(room.ai),led=leading(),w=dm?[]:led?able():who();
   $('#send').hidden=busy;$('#stop').hidden=!busy;
   const wb=`<button id="work" role="switch" aria-checked="${work||led}" ${led?'disabled':''} title="켜면 이 방의 폴더에서 파일을 실제로 만들고 고칩니다"><i></i>작업 모드</button>`;
-  put($('#call'),dm?(dm.worker?'<span class="sp"></span>'+wb:''):mates().map(m=>`<button class="person" data-pick="${m.id}" style="--c:var(--${m.id})" aria-pressed="${w.includes(m.id)}" ${m.ready?led?'disabled title="팀장 모드에서는 클로드가 필요한 AI를 부릅니다"':'':`disabled title="${m.needLogin?'로그인':'설치'} 필요"`}>${av(m.id,m.name[0],'s')}${esc(m.name)}${led&&m.id==='claude'?' 팀장':''}</button>`).join('')+
+  put($('#call'),dm?mdl(dm,'alone')+(dm.worker?'<span class="sp"></span>'+wb:''):mates().map(m=>`<span class="duo"><button class="person" data-pick="${m.id}" style="--c:var(--${m.id})" aria-pressed="${w.includes(m.id)}" ${m.ready?led?'disabled title="팀장 모드에서는 클로드가 필요한 AI를 부릅니다"':'':`disabled title="${m.needLogin?'로그인':'설치'} 필요"`}>${av(m.id,m.name[0],'s')}${esc(m.name)}${led&&m.id===boss()?' 팀장':''}</button>${mdl(m)}</span>`).join('')+
     `<span class="sp"></span><span class="seg" role="group" aria-label="답변 방식">${Object.entries(ORDERS).map(([k,[n,d]])=>`<button data-order="${k}" title="${d}" aria-pressed="${led?k==='lead':w.length>1&&k===mode()}" ${work&&!led&&k!=='lead'?'disabled':''}>${n}</button>`).join('')}</span>`+wb);
   $('#hint').textContent=hint(dm);
   $('#replying').hidden=!reply;put($('#replying'),reply?quoteOf(reply)+'<button class="bare" id="noReply">답장 취소</button>':'');
-  drawStage();$('#text').placeholder=dm?`${dm.name}에게 메시지 보내기`:led?'클로드 팀장에게 맡길 일을 쓰세요':mode()==='council'?'회의에 부칠 질문을 쓰세요':'메시지를 쓰세요';grow()}
+  drawStage();$('#text').placeholder=dm?`${dm.name}에게 메시지 보내기`:led?`${ai(boss()||'claude').name} 팀장에게 맡길 일을 쓰세요`:mode()==='council'?'회의에 부칠 질문을 쓰세요':'메시지를 쓰세요';grow()}
 let grown='';function grow(){const t=$('#text');if(grown===t.value)return;grown=t.value;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 
 // ---------- 오른쪽 ----------
@@ -328,7 +333,7 @@ function drawInfo(){
     return on?`<small class="live">답변 작성 중 <span data-since="${on.started}"></span></small>`:x.length?'<small class="live">차례를 기다리는 중</small>':m.ready?`<small title="${esc(m.usage?.account||'')}">${esc(m.usage?.account||'')}</small>`:`<small>${m.needLogin?'로그인 필요':'설치 필요'}</small>`};
   const at=Math.max(0,...mates().map(m=>m.usage?.at||0));
   put($('#info'),'<button class="x" id="shut" title="닫기" aria-label="방 정보 닫기">×</button>'+(dm?'':`<h3>방의 목적</h3><p>${r.goal?esc(r.goal):'아직 정하지 않았습니다. 적어 두면 AI가 매번 참고합니다.'}</p>`)+`<h3>${dm?'요금제와 남은 사용량':'참가자와 남은 사용량'}</h3>`+
-    mates().map(m=>`<div class="mem"><div class="head">${av(m.id,m.name[0])}<span class="t"><b>${esc(m.name)}</b>${state(m)}</span>${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</div>${usage(m)}<small class="role">${esc(m.role)}${m.model?`<br>모델: ${esc(m.model)}`:''}</small><button class="bare" data-set="${m.id}">역할과 모델 바꾸기</button></div>`).join('')+
+    mates().map(m=>`<div class="mem"><div class="head">${av(m.id,m.name[0])}<span class="t"><b>${esc(m.name)}</b>${state(m)}</span>${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</div>${usage(m)}<small class="role">${esc(m.role)}${m.modelLabel?`<br>모델: ${esc(m.modelLabel)}`:''}</small>${m.modelLabel?`<button class="bare" data-model="${m.id}">모델${m.id==='agy'?'과 권한':''} 바꾸기</button> `:''}<button class="bare" data-set="${m.id}">역할 바꾸기</button></div>`).join('')+
     `<div class="acts">${at?`<small style="color:var(--sub);font-size:12.5px">사용량 확인 시각: ${clock(at)}</small>`:''}<button id="usage">사용량 새로고침</button>${dm?'':`<button id="edit">방 설정 바꾸기</button><button id="pin">${r.pinned?'고정 풀기':'목록 맨 위에 고정'}</button>`}<button id="del">${dm?'대화 비우기':'방 삭제'}</button></div>`);tick()}
 
 async function refresh(){
@@ -408,6 +413,24 @@ async function roomForm(r){
     S.members.map(m=>`<label class="ck"><input type="checkbox" name="rm" value="${m.id}" ${!r||r.members.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')+`<p style="margin:14px 0 0;font-size:13.5px;color:var(--sub)">${r?`이 방의 폴더: 작업실\\${esc(r.folder)}`:'방을 만들면 작업실 안에 방 이름으로 된 폴더가 새로 생깁니다.'}</p>`,r?'저장':'방 만들기');
   return ok&&{title:$('#rt').value,goal:$('#rg').value,members:[...document.querySelectorAll('[name=rm]:checked')].map(x=>x.value)}}
 
+// 모델과 생각 깊이, 안티그래비티의 권한
+const DEPTH={low:'빠르게',medium:'보통',high:'깊게',xhigh:'더 깊게',max:'최대'};
+async function modelForm(m){
+  const list=[...(m.id==='codex'?[{id:'',name:`코덱스 설정 따르기 (${m.baseLabel||'확인 중'})`,efforts:[]}]:[]),...m.models],rid=cur,had=!!info().commands;let model=m.model,effort=m.effort,cmd=had;
+  const body=()=>{const now=list.find(x=>x.id===model),deep=now?.efforts||[],chip=(k,v,n,on)=>`<button type="button" data-${k}="${esc(v)}" aria-pressed="${on}">${esc(n)}</button>`;
+    return `<label>모델</label><div class="chips">${list.map(x=>chip('pm',x.id,x.name,x.id===model)).join('')}</div>${m.models.length?'':'<p class="fine">고를 수 있는 모델을 불러오는 중입니다. 잠시 뒤 다시 열어 주세요.</p>'}`+
+      (deep.length?`<label>생각 깊이</label><div class="chips">${(m.id==='agy'?[]:['']).concat(deep).map(x=>chip('pe',x,x?DEPTH[x]||x:'기본',x===effort)).join('')}</div>`:'')+
+      '<p class="fine">모든 방에서 다음 답변부터 적용됩니다. 깊을수록 느리고 사용량이 더 듭니다.</p>'+
+      (m.id==='agy'?`<label>이 방에서의 권한</label><p class="fine">작업 모드와 팀장 모드에서는 이 방의 폴더에 파일을 만들고 고칩니다. 만든 그림은 '안티그래비티그림' 폴더로 자동으로 들어옵니다.</p><label class="ck"><input type="checkbox" id="pc" ${cmd?'checked':''}>명령 실행도 허용</label><p class="fine">켜면 작업할 때 묻지 않고 명령을 실행합니다. 이때는 <b>이 방의 폴더 밖에 있는 파일도 읽고, 바꾸고, 지울 수 있습니다.</b> 자동 백업은 이 방의 폴더만 됩니다.</p>`:'')};
+  const box=dlg.querySelector('.body');
+  box.onclick=e=>{const d=e.target.closest('button')?.dataset;if(!d||!('pm' in d||'pe' in d))return;cmd=!!$('#pc')?.checked;
+    if('pm' in d){model=d.pm;const deep=list.find(x=>x.id===model).efforts;if(!deep.includes(effort))effort=m.id==='agy'&&deep.length?(deep.includes('medium')?'medium':deep[0]):''}else effort=d.pe;
+    const k='pm' in d?'pm':'pe';box.innerHTML=body();box.querySelector(`[data-${k}="${CSS.escape(d[k])}"]`)?.focus()};
+  const ok=await ask(`${m.name}의 모델${m.id==='agy'?'과 권한':''}`,body(),'저장');cmd=!!$('#pc')?.checked;box.onclick=null;if(!ok)return;
+  if(model!==m.model||effort!==m.effort)await api('/api/model',{id:m.id,model,effort});
+  if(m.id==='agy'&&cmd!==had)await api('/api/commands',{room:rid,on:cmd});
+  note();await refresh()}
+
 const send=run(async()=>{const t=$('#text');if(!t.value.trim()||!room||$('#send').hidden||$('#send').disabled)return;$('#send').disabled=true;
   try{await api('/api/send',{room:cur,text:t.value,targets:who(),order:mode(),work,reply_to:reply});t.value='';reply=once=null;note();await refresh();$('#log').scrollTop=1e9}finally{$('#send').disabled=false}});
 $('#send').onclick=send;$('#stop').onclick=run(async()=>{await api('/api/stop',{room:cur});await refresh()});
@@ -426,7 +449,7 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(b.id==='home')stage?.home();
   else if(b.id==='sit')stage?.sit();
   else if(b.id==='dress')stage?.dress();
-  else if(d.order==='lead'){if(order==='lead'||await ask('팀장 모드를 켤까요?','클로드가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고치며, 코덱스가 프로그램을 실행합니다. 중간에 허락을 묻지 않지만 언제든 중지할 수 있습니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업합니다.','켜기'))order='lead';drawCall();t.focus()}
+  else if(d.order==='lead'){if(order==='lead'||await ask('팀장 모드를 켤까요?','클로드가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고치며, 필요하면 코덱스나 명령 실행을 허용한 안티그래비티가 프로그램을 실행합니다. 클로드의 사용량이 부족하면 안티그래비티가 이어받습니다. 중간에 허락을 묻지 않지만 언제든 중지할 수 있습니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업합니다.','켜기'))order='lead';drawCall();t.focus()}
   else if(d.order){order=keep.order=d.order;if(d.everyone||who().length<2)pick(able());drawCall();t.focus()}
   else if(d.open){open[d.open]=1;drawLog()}
   else if(d.view){view=keep.view=d.view;if(view==='cols'&&tight())widenNotes(920);drawLog()}
@@ -440,13 +463,14 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(b.id==='edit'){const id=cur,f=await roomForm(info());if(f){await api('/api/room/edit',{room:id,...f});note();await refresh()}}
   else if(b.id==='pin'){await api('/api/room/edit',{room:cur,pinned:!info().pinned});await refresh()}
   else if(b.id==='del'){const id=cur,dm=room.kind==='dm';if(await ask(dm?'대화를 비울까요?':'방을 삭제할까요?','이 방의 대화가 지워지며 되돌릴 수 없습니다.'+(dm?'':` 파일이 든 폴더(작업실\\${esc(info().folder)})는 지우지 않고 남겨 둡니다.`),dm?'비우기':'삭제')){await api('/api/room/delete',{room:id});await refresh()}}
-  else if(b.id==='work'){if(work||await ask('작업 모드를 켤까요?','클로드, 코덱스, 안티그래비티가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고칩니다. 코덱스는 프로그램도 실행합니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업하며, 방마다 최근 10개를 data\\backup 폴더에 보관합니다.','켜기'))work=!work;drawCall()}
+  else if(b.id==='work'){if(work||await ask('작업 모드를 켤까요?','클로드, 코덱스, 안티그래비티가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고칩니다. 코덱스와, 명령 실행을 허용한 안티그래비티는 프로그램도 실행합니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업하며, 방마다 최근 10개를 data\\backup 폴더에 보관합니다.','켜기'))work=!work;drawCall()}
   else if(b.id==='museLogin'){b.disabled=true;b.textContent='로그인 준비 중…';try{const r=await api('/api/muse-login',{});
     await ask('뮤즈 로그인','브라우저에서 메타 계정으로 로그인하고, 아래 코드가 같은지 확인한 뒤 승인해 주세요.<pre class="req">'+esc(r.text).replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)+'</pre>승인하면 잠시 뒤 자동으로 연결됩니다.')}finally{b.disabled=false;b.textContent='뮤즈 로그인'}}
   else if(d.copy){const m=room.messages.find(x=>x.id===d.copy);await navigator.clipboard.writeText(m.status==='manual'?m.request:m.text);b.textContent='복사됨'}
   else if(d.pickle){await navigator.clipboard.writeText(room.messages.find(x=>x.id===d.pickle).request);b.textContent='복사됨. 피클에 붙여넣으세요';await api('/api/pickle',{})}
   else if(d.manual){await api('/api/manual',{room:cur,id:d.manual,text:document.querySelector(`[data-paste="${d.manual}"]`).value});note();await refresh()}
-  else if(d.set){const m=ai(d.set);if(await ask(m.name+' 설정',`<label for="ar">역할</label><textarea id="ar" rows="4">${esc(m.role)}</textarea>${m.manual?'':`<label for="am">모델 (비워 두면 기본 모델)</label><input type="text" id="am" value="${esc(m.model)}">`}`,'저장')){await api('/api/ai',{id:m.id,role:$('#ar').value,model:$('#am')?.value||''});note();await refresh()}}}));
+  else if(d.model)await modelForm(ai(d.model));
+  else if(d.set){const m=ai(d.set);if(await ask(m.name+' 설정',`<label for="ar">역할</label><textarea id="ar" rows="4">${esc(m.role)}</textarea>`,'저장')){await api('/api/ai',{id:m.id,role:$('#ar').value});note();await refresh()}}}));
 if(location.hash)history.replaceState(null,'','/');
 let down=false,quit=false;
 (async function poll(){if(quit)return;try{await refresh();if(down)note();down=false}catch(e){if(quit)return;down=true;note(e.message)}setTimeout(poll,1500)})();
