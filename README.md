@@ -19,11 +19,14 @@ pythonw server.py
 ## 올리지 않는 것
 아래는 개인 자료라서 `.gitignore`로 막아 두었다.
 
-- `data`: 대화 기록과 작업실 백업
-- `작업실`: AI에게 맡긴 파일
+- `data`: 대화 기록과 방 폴더 백업
+- `작업실`: 방마다 하나씩 만드는 폴더. AI에게 맡긴 파일이 들어 있다
 - `이전버전`: 이 PC에 보관한 예전 코드
 
 로그인 정보는 이 폴더가 아니라 각 AI 프로그램이 따로 저장한다.
+
+## 3D 회의실
+`회의실/room.js`가 화면을 그린다. 3D 라이브러리 three.js 0.187.0을 함께 넣어 인터넷 없이도 열린다. 사용 조건(MIT)은 [회의실/three-LICENSE.txt](회의실/three-LICENSE.txt)에 있다.
 
 ## 글꼴
 Pretendard를 함께 넣었다. 사용 조건은 [글꼴/LICENSE.txt](글꼴/LICENSE.txt)에 있다.

@@ -5,21 +5,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.5.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.0.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
-WORK = BASE / "작업실"          # AI가 읽을 수 있는 작업 폴더
+WORK = Path(os.environ.get("AICHAT_WORK", BASE / "작업실"))   # 이 안에 방마다 폴더를 하나씩 만든다. AI는 자기 방의 폴더만 쓴다
 FONT = BASE / "글꼴" / "PretendardVariable.woff2"
 ICON = BASE / "아이콘" / "icon.png"
+STAGE = {"/3d/" + n: BASE / "회의실" / n for n in ("room.js", "three.module.js", "three.core.js")}   # 3D 회의실
 APP_ID = "AITonghapChat.Window"   # 작업 표시줄이 크롬과 따로 묶도록 쓰는 이름
 PORT = int(os.environ.get("AICHAT_PORT", "8765"))
 TIMEOUT = 600                   # AI 한 명의 최대 응답 시간(초)
 WORK_TIMEOUT = 1800             # 작업 모드일 때의 최대 시간(초)
 WORKERS = ("claude", "codex", "agy")   # 작업 모드에서 파일을 만들고 고칠 수 있는 AI (폴더 밖 쓰기가 막히는지 시험을 통과한 것만)
-BACKUPS = DATA / "backup"       # 작업 직전의 작업실 사본
-BACKUP_KEEP = 10
-BACKUP_MAX = 300 * 1024 * 1024  # 작업실이 이보다 크면 백업할 수 없어 작업하지 않는다
+BACKUPS = DATA / "backup"       # 작업 직전의 방 폴더 사본 (방마다 따로)
+BACKUP_KEEP = 10                # 방마다 남겨 둘 백업 수
+BACKUP_MAX = 300 * 1024 * 1024  # 방 폴더가 이보다 크면 백업할 수 없어 작업하지 않는다
 MAX_PROMPT = 20000              # 윈도우 명령줄 길이 제한 때문에 넘기지 않는다
 LEAD_RUNS = 3                   # 팀장 모드에서 코덱스에게 실행을 맡길 수 있는 최대 횟수
 MAX_COUNCIL_ASK = 4500          # 회의에서는 의견과 검토도 함께 넘기므로 질문 길이를 더 줄인다
@@ -90,7 +91,54 @@ def new_room(title, kind="group", ai=None, rid=None, **kw):
          "updated": time.time(), "messages": [], **kw}
     with lock:
         save_room(r)
+        if kind == "group":
+            room_dir(r)
     return r
+
+
+def folder_name(r):
+    """방 이름으로 새 폴더 이름을 정한다. 이미 있는 폴더나 다른 방의 폴더와는 겹치지 않게 한다"""
+    title = r["title"] if r["kind"] == "group" else r["title"] + "_1대1"
+    name = re.sub(r"[^\w-]+", "_", title).strip("_")[:40] or "방"
+    if re.fullmatch(r"(?i)con|prn|aux|nul|(com|lpt)\d", name):      # 윈도우가 못 쓰게 하는 이름
+        name = "방_" + name
+    used = {f.name.lower() for f in WORK.iterdir()} if WORK.exists() else set()
+    for p in ROOMS.glob("*.json"):
+        used.add(json.loads(p.read_text(encoding="utf-8")).get("folder", "").lower())
+    n, free = 2, name
+    while free.lower() in used:
+        free, n = f"{name}_{n}", n + 1
+    return free
+
+
+def old_folder(r):
+    """방마다 폴더가 생기기 전(1.5.0까지)의 방이 폴더 하나에만 파일을 만들었으면 그 폴더를 이어서 쓴다"""
+    made = {f.split(": ", 1)[1] for m in r["messages"] for f in m.get("files") or [] if f.startswith("새 파일: ")}
+    tops = {f.split("\\")[0] for f in made}
+    if len(tops) != 1 or not (WORK / min(tops)).is_dir():
+        return None
+    taken = [json.loads(p.read_text(encoding="utf-8")).get("folder") for p in ROOMS.glob("*.json")]
+    return None if min(tops) in taken else min(tops)
+
+
+def room_dir(r):
+    """이 방의 작업 폴더. 없으면 만든다"""
+    with lock:
+        if not r.get("folder"):
+            r["folder"] = old_folder(r) or folder_name(r)
+            save_room(r)
+        p = WORK / r["folder"]
+        p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def drop_empty(r):
+    """방의 폴더가 비어 있을 때만 지운다. 지웠으면 True"""
+    try:
+        (WORK / r["folder"]).rmdir()
+        return True
+    except (KeyError, OSError):     # 파일이 있거나 탐색기에서 쓰는 중이면 그대로 둔다
+        return False
 
 
 def add_message(rid, m):
@@ -137,6 +185,8 @@ def startup():
                 if m["status"] in ("running", "queued"):
                     m.update(status="error", text="프로그램이 종료되어 답변이 중단됐습니다.")
             save_room(r)
+        if r["kind"] == "group":
+            room_dir(r)
 
 
 # ---------- AI 실행 ----------
@@ -160,8 +210,8 @@ def find_exe(ai):
     return None
 
 
-def build_cmd(ai, exe, model, prompt, work=False):
-    """(명령, 표준입력). 평소에는 읽기 전용, 작업 모드에서는 작업실 폴더 안에만 쓸 수 있다."""
+def build_cmd(ai, exe, model, prompt, folder, work=False):
+    """(명령, 표준입력). 평소에는 읽기 전용, 작업 모드에서는 이 방의 폴더 안에만 쓸 수 있다."""
     m = ["--model", model] if model else []
     if ai == "claude":      # 개인 설정의 허용 목록(다른 폴더 읽기 등)은 불러오지 않는다
         tools = "Read,Glob,Grep,WebSearch" + (",Edit,Write" if work else "")
@@ -173,19 +223,19 @@ def build_cmd(ai, exe, model, prompt, work=False):
                "-c", "sandbox_workspace_write.exclude_slash_tmp=true"] if work else ["read-only"]
         return [exe, "exec", "--skip-git-repo-check", "--sandbox", *box, *m, "-"], prompt
     if ai == "agy":
-        # 이번 실행에만 적용되는 권한: 작업실만 허용하고 명령 실행은 항상 금지
-        rule = {"allow": [f"{'write_file' if work else 'read_file'}({WORK.as_posix()})"],
+        # 이번 실행에만 적용되는 권한: 이 방의 폴더만 허용하고 명령 실행은 항상 금지
+        rule = {"allow": [f"{'write_file' if work else 'read_file'}({folder.as_posix()})"],
                 "deny": ["command(*)"] + ([] if work else ["write_file(*)"])}
         return [exe, "--mode", "accept-edits" if work else "plan", "--sandbox", "--disable-slash-commands",
-                "--settings", json.dumps({"permissions": rule}), "--add-dir", str(WORK), *m, "-p", prompt], None
+                "--settings", json.dumps({"permissions": rule}), "--add-dir", str(folder), *m, "-p", prompt], None
     if ai == "muse":
         return [exe, "exec", "--disable-write", "--disable-shell", "--disable-request-user-input",
                 "--no-foreign-personal-context", "--no-session-log", "--contributor-mode", "off", *m, prompt], None
     raise ValueError(ai)
 
 
-def work_rule(ai_id, work):
-    place = f" 현재 폴더는 {WORK.as_posix()} 이고, 이 폴더 밖의 파일과 명령 실행은 쓸 수 없다." if ai_id == "agy" else ""
+def work_rule(ai_id, work, folder):
+    place = f" 현재 폴더는 {folder.as_posix()} 이고, 이 폴더 밖의 파일과 명령 실행은 쓸 수 없다." if ai_id == "agy" else ""
     if not work:
         return "파일은 수정하지 말고 답변 본문에 결과를 전부 적는다." + place
     if ai_id not in WORKERS:
@@ -221,11 +271,11 @@ def council_note(room, target, ai):
 
 def lead_note(room, target, ai):
     """팀장 모드에서 차례마다 덧붙일 지시"""
-    step = target["lead"]
+    step, folder = target["lead"], WORK / room["folder"]
     if target["who"] == "codex":
         return ("지금은 팀장 모드이고, 너는 실행 담당이다. 사용자가 아니라 팀장(클로드)의 아래 부탁만 처리한다. "
-                f"작업 폴더는 {WORK} 이다. 명령을 실행할 때마다 같은 줄 맨 앞에 "
-                f"Set-Location -LiteralPath '{str(WORK).replace(chr(39), chr(39) * 2)}'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'; "
+                f"작업 폴더는 {folder} 이다. 명령을 실행할 때마다 같은 줄 맨 앞에 "
+                f"Set-Location -LiteralPath '{str(folder).replace(chr(39), chr(39) * 2)}'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = 'utf-8'; "
                 "를 붙여 폴더와 한글 표시를 맞춘다. 그 뒤에는 적힌 명령을 바꾸지 않고 실행하고, 명령마다 종료 코드와 화면에 나온 결과를 옮겨 적는다. 출력이 길면 오류와 마지막 부분을 남긴다. "
                 "파일을 직접 만들거나 고치지 않고, 오류가 나도 고치거나 다른 방법을 시도하지 않으며, 잘됐는지 평가하지 않는다. "
                 "실행하지 못한 명령은 이유를 적는다. 1분 안에 끝나지 않는 명령은 멈추고 그렇게 적는다."
@@ -294,9 +344,11 @@ def make_prompt(room, ai_id, ai, upto, work=False):
                  + ". 다른 AI의 의견을 참고하되, 틀렸다고 보면 분명히 말한다.")
     if room.get("goal"):
         place += f"\n이 방의 목적: {room['goal']}"
+    place += (f"\n이 방의 작업 폴더 이름은 '{room['folder']}'이고 지금 현재 폴더가 그곳이다. "
+              f"대화에 '{room['folder']}\\'로 시작하는 경로가 나오면 현재 폴더를 뜻한다.")
     return (f"너는 채팅방의 '{ai[ai_id]['name']}'이다. 역할: {ai[ai_id]['role']}\n{place}\n"
             "사용자의 마지막 메시지에 한국어로 답한다. 네 몫의 답만 쓰고, 이름표는 붙이지 않으며, "
-            "다른 참가자의 말을 지어내지 않는다. " + ("" if ai_id == "codex" and target.get("lead") else work_rule(ai_id, work)) + "\n\n"
+            "다른 참가자의 말을 지어내지 않는다. " + ("" if ai_id == "codex" and target.get("lead") else work_rule(ai_id, work, WORK / room["folder"])) + "\n\n"
             f"=== 대화 기록 ===\n{talk}\n=== 대화 기록 끝 ===" + (f"\n\n{council_note(room, target, ai)}" if stage else "")
             + (f"\n\n{lead_note(room, target, ai)}" if target.get("lead") else ""))
 
@@ -474,9 +526,9 @@ def kill(p):
                    creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def scan():
-    return {str(f.relative_to(WORK)): (f.stat().st_mtime_ns, f.stat().st_size)
-            for f in WORK.rglob("*") if f.is_file()}
+def scan(folder):
+    return {str(f.relative_to(folder)): (f.stat().st_mtime_ns, f.stat().st_size)
+            for f in folder.rglob("*") if f.is_file()}
 
 
 def changes(before, after):
@@ -486,16 +538,16 @@ def changes(before, after):
     return [f"{label}: {k}" for label, ks in names for k in sorted(ks)][:50]
 
 
-def backup():
-    """작업 직전의 작업실을 통째로 복사해 둔다"""
-    files = scan()
+def backup(folder):
+    """작업 직전의 방 폴더를 통째로 복사해 둔다"""
+    files, keep = scan(folder), BACKUPS / folder.name
     if not files:
         return
     if sum(size for _t, size in files.values()) > BACKUP_MAX:
-        raise ValueError("작업실이 300MB를 넘어 백업할 수 없습니다. 큰 파일을 다른 곳으로 옮겨 주세요")
-    BACKUPS.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(WORK, BACKUPS / time.strftime("%Y%m%d-%H%M%S"), dirs_exist_ok=True)
-    for old in sorted(p for p in BACKUPS.iterdir() if p.is_dir())[:-BACKUP_KEEP]:
+        raise ValueError("이 방의 폴더가 300MB를 넘어 백업할 수 없습니다. 큰 파일을 다른 곳으로 옮겨 주세요")
+    keep.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(folder, keep / time.strftime("%Y%m%d-%H%M%S"), dirs_exist_ok=True)
+    for old in sorted(p for p in keep.iterdir() if p.is_dir())[:-BACKUP_KEEP]:
         shutil.rmtree(old, ignore_errors=True)
 
 
@@ -507,11 +559,12 @@ def ask_ai(rid, mid, ai_id, work=False):
     ai = load_ai()
     with lock:
         room = load_room(rid)
-    cmd, stdin = build_cmd(ai_id, exe, ai[ai_id]["model"], make_prompt(room, ai_id, ai, mid, work), work)
+        folder = room_dir(room)
+    cmd, stdin = build_cmd(ai_id, exe, ai[ai_id]["model"], make_prompt(room, ai_id, ai, mid, work), folder, work)
     with lock:
         if mid in cancelled:
             return "error", "중지했습니다."
-        p = subprocess.Popen(cmd, cwd=WORK, env=clean_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        p = subprocess.Popen(cmd, cwd=folder, env=clean_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,
                              text=True, encoding="utf-8", errors="replace",
                              creationflags=subprocess.CREATE_NO_WINDOW)
@@ -527,14 +580,11 @@ def ask_ai(rid, mid, ai_id, work=False):
     if mid in cancelled:
         return "error", "중지했습니다."
     if not out.strip() and "auto-denied" in err:
-        return "error", "허용되지 않은 작업(작업실 밖의 파일 등)을 하려다 멈췄습니다. 필요한 파일을 작업실에 넣고 다시 시켜 주세요."
+        return "error", "허용되지 않은 작업(이 방의 폴더 밖 파일 등)을 하려다 멈췄습니다. 필요한 파일을 이 방의 폴더에 넣고 다시 시켜 주세요."
     if p.returncode or not out.strip():
         detail = (err.strip() or out.strip() or "답변이 비어 있습니다.")[-1200:]
         return "error", f"오류가 났습니다 (코드 {p.returncode})\n{detail}"
     return "done", out.strip()
-
-
-work_lock = threading.RLock()   # 여러 방에서 동시에 작업실을 고치지 않게 한다 (팀장 모드는 끝날 때까지 잡고 있는다)
 
 
 def run_ai(rid, mid, ai_id, work=False, after=None):
@@ -542,10 +592,11 @@ def run_ai(rid, mid, ai_id, work=False, after=None):
     t, extra = time.time(), {}
     try:
         if work and ai_id in WORKERS:
-            with work_lock:
-                before = scan()
-                status, text = ask_ai(rid, mid, ai_id, True)
-                extra["files"] = changes(before, scan())
+            with lock:
+                folder = room_dir(load_room(rid))
+            before = scan(folder)
+            status, text = ask_ai(rid, mid, ai_id, True)
+            extra["files"] = changes(before, scan(folder))
         else:
             status, text = ask_ai(rid, mid, ai_id, work)
     except Exception as e:
@@ -638,12 +689,11 @@ def run_lead(rid, ask_id, mid, search):
         go("claude", "결과 확인", runs=now["runs"], search=now["search"], note=note)
         return text, {}
 
-    with work_lock:
-        while now["mid"]:
-            run_ai(rid, now["mid"], now["who"], now["who"] != "agy", after)
-            if now["mid"] and now["mid"] == mid:    # 중지하면 after가 불리지 않는다
-                break
-            mid = now["mid"]
+    while now["mid"]:
+        run_ai(rid, now["mid"], now["who"], now["who"] != "agy", after)
+        if now["mid"] and now["mid"] == mid:    # 중지하면 after가 불리지 않는다
+            break
+        mid = now["mid"]
 
 
 # ---------- 화면이 부르는 기능 ----------
@@ -674,7 +724,7 @@ def api_state():
             last = r["messages"][-1]["text"][:60] if r["messages"] else ""
             rooms.append({k: r[k] for k in ("id", "title", "kind", "ai", "updated")} 
                          | {"last": last, "busy": busy(r), "members": room_members(r), "goal": r.get("goal", ""),
-                            "pinned": bool(r.get("pinned"))})
+                            "pinned": bool(r.get("pinned")), "folder": r.get("folder", "")})
     rooms.sort(key=lambda r: (not r["pinned"], -r["updated"]))
     return {"members": members, "rooms": rooms, "version": VERSION}
 
@@ -684,7 +734,7 @@ def api_send(b):
     if not text:
         raise ValueError("내용을 입력해 주세요")
     if len(text) > MAX_PROMPT - 1000:
-        raise ValueError("메시지가 너무 깁니다. 긴 자료는 작업실 폴더에 파일로 넣어 주세요")
+        raise ValueError("메시지가 너무 깁니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
     with lock:
         r = load_room(b.get("room"))
         if busy(r):
@@ -704,21 +754,17 @@ def api_send(b):
             if len(targets) < 2:
                 raise ValueError("회의를 하려면 답할 수 있는 AI가 2명 이상 있어야 합니다")
             if len(text) > MAX_COUNCIL_ASK:
-                raise ValueError(f"회의 질문은 {MAX_COUNCIL_ASK:,}자까지 쓸 수 있습니다. 긴 자료는 작업실 폴더에 파일로 넣어 주세요")
+                raise ValueError(f"회의 질문은 {MAX_COUNCIL_ASK:,}자까지 쓸 수 있습니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
         elif r["kind"] == "dm":
             targets = members
         elif not targets:       # 아무도 안 부르면 답장한 상대, 그다음은 클로드
             targets = [quoted["who"] if quoted and quoted["who"] in members else "claude" if "claude" in members else members[0]]
         work = lead or (b.get("work") is True and any(a in WORKERS for a in targets))
         if work:
-            if not work_lock.acquire(blocking=False):
-                raise ValueError("다른 방에서 작업 중입니다. 끝난 뒤 다시 보내 주세요")
             try:
-                backup()
+                backup(room_dir(r))
             except OSError as e:
                 raise ValueError(f"백업하지 못해 작업을 시작하지 않았습니다: {e}")
-            finally:
-                work_lock.release()
         ask = msg("user", text, work=work, **({"lead": True} if lead else {}), **({"reply_to": quoted["id"]} if quoted else {}))
         r["messages"].append(ask)
         if lead:
@@ -796,8 +842,12 @@ def api_room_edit(b):
         if "pinned" in b:
             r["pinned"] = b["pinned"] is True
         else:
+            old = r["title"]
             r.update(room_info(b))
+            if r["title"] != old and not busy(r) and drop_empty(r):     # 빈 폴더만 새 이름으로 바꾼다
+                r["folder"] = ""
         save_room(r)
+        room_dir(r)
     return {"ok": True}
 
 
@@ -831,6 +881,7 @@ def api_room_delete(b):
             save_room(r)
         else:
             room_path(r["id"]).unlink()
+            drop_empty(r)           # 파일이 있으면 폴더는 남긴다
             if all(p.name.startswith("dm-") for p in ROOMS.glob("*.json")):
                 new_room("AI 단체방")
     return {"ok": True}
@@ -906,8 +957,10 @@ def api_pickle(_):
     return {"ok": True}
 
 
-def api_folder(_):
-    os.startfile(WORK)
+def api_folder(b):
+    with lock:
+        folder = room_dir(load_room(b.get("room")))
+    os.startfile(folder)
     return {"ok": True}
 
 
@@ -921,13 +974,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def reply(self, code, body, ctype="application/json; charset=utf-8"):
+    def reply(self, code, body, ctype="application/json; charset=utf-8", keep=False):
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "max-age=604800" if ctype == "font/woff2" else "no-store")
+        self.send_header("Cache-Control", "max-age=604800" if keep else "no-store")
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(body)
@@ -944,9 +997,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/":
                 return self.reply(200, (BASE / "index.html").read_bytes(), "text/html; charset=utf-8")
             if self.path == "/font.woff2" and FONT.exists():
-                return self.reply(200, FONT.read_bytes(), "font/woff2")
+                return self.reply(200, FONT.read_bytes(), "font/woff2", True)
             if self.path == "/icon.png" and ICON.exists():
                 return self.reply(200, ICON.read_bytes(), "image/png")
+            part = STAGE.get(self.path.split("?")[0])
+            if part and part.exists():
+                return self.reply(200, part.read_bytes(), "text/javascript; charset=utf-8", "three" in part.name)
             if self.path == "/api/state":
                 return self.reply(200, api_state())
             if self.path.startswith("/api/search?"):
