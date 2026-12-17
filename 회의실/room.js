@@ -384,7 +384,7 @@ export function create(el, { pick }) {
     all.push({ m: me, x: 1.2, z: TABLE.z + .5, ex: 1.05, ez: TABLE.z - .5 });
     for (const { m, x, z, ex, ez } of all) {
       const face = m.id === 'me' ? Math.atan2(-.5, -2) : Math.atan2(ex * .45 - x, 2.6 - z), c = chair(m.color), pc = laptop(m.color), p = { ...person(m.id, m.color), ...soul() };
-      pc.position.set(ex, TABLE.top + .015, ez); pc.rotation.y = Math.atan2(ex - x, ez - z) + PI;
+      pc.position.set(ex, TABLE.top + .015, ez); pc.rotation.y = Math.atan2(ex - x, ez - z);     // 화면이 앉은 사람을 향한다
       p.root.position.set(x, 0, z); p.face = face; scene.add(c, pc, p.root); people[m.id] = p;
       seats[m.id] = { x, z, face, chair: c, pc, out: { x: x - Math.sin(face) * .95, z: z - Math.cos(face) * .95 } };
       const name = document.createElement(m.id === 'me' ? 'span' : 'button'), say = document.createElement('button');
