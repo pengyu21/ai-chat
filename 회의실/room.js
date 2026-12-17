@@ -624,7 +624,7 @@ export function create(el, { pick }) {
     }
   }
   function camera(dt) {
-    const want = { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 21.5 / cam.aspect) * view.zoom, x: aim.x, y: aim.y, z: aim.z };
+    const want = { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 17 / cam.aspect) * view.zoom, x: aim.x, y: aim.y, z: aim.z };
     if (model) {        // 꾸미기 창에 가리지 않는 쪽 가운데에 모델을 크게 보여 준다
       const far = 4.7, w = Math.min(WIDE, W * .56);
       Object.assign(want, { yaw: 0, tilt: .13, far, x: FIT.x + w / W * Math.tan(cam.fov * PI / 360) * far * cam.aspect, y: .95, z: FIT.z });
