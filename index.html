@@ -30,7 +30,7 @@ textarea,input[type=text],input[type=search]{background:var(--soft);border:1px s
 .t{min-width:0;flex:1}.t b,.t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t small{color:var(--sub);font-size:13px;line-height:1.5}
 .top{display:flex;gap:6px;align-items:center}.top b{flex:1;font-weight:700}.top time{font-size:12px;color:var(--sub);flex:none}.off .av{opacity:.4}
 .plan{font-size:12px;font-weight:600;border-radius:6px;padding:0 7px;background:var(--line);white-space:nowrap;line-height:1.7}
-.friend{align-items:flex-start}.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:3px}
+.friend{align-items:flex-start}.friend .top{display:flex;align-items:center;gap:7px}.friend .top b{flex:none}.friend .using{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--sub)}.friend .plan{margin-left:auto;flex:none}.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:3px}
 .mini{font-size:12.5px;color:var(--sub);line-height:1.45}.mini>span:first-child{display:flex;justify-content:space-between}.mini b{display:inline;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}.mini small{font-size:11.5px}
 .g{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0}.g i{display:block;height:100%;border-radius:3px;background:var(--c,var(--ink))}.low .g i{background:var(--err)}.low b{color:var(--err)}
 #side h2 .foldbtn{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;padding:4px 0;font-size:13px;font-weight:500;color:var(--sub)}#side h2 .foldbtn span{font-weight:600;border-radius:8px;padding:2px 10px;background:var(--soft)}.foldbtn:hover span{color:var(--ink)}
@@ -99,7 +99,9 @@ main>footer{background:var(--card);padding:12px 26px 12px}main>footer>div{max-wi
 .person{display:flex;gap:8px;align-items:center;padding:5px 13px 5px 5px;border-radius:15px;background:var(--soft);color:var(--sub)}.person .av{opacity:.45}
 .person[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}.person[aria-pressed=true] .av{opacity:1}.person[aria-pressed=true]:disabled,#work[aria-checked=true]:disabled{opacity:1}
 #work{display:flex;gap:8px;align-items:center;background:none;padding:5px 4px;color:var(--sub)}#work i{width:36px;height:20px;border-radius:10px;background:var(--line);position:relative}#work i::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}#work[aria-checked=true]{color:var(--err)}#work[aria-checked=true] i{background:var(--err)}#work[aria-checked=true] i::after{left:18px}
-.duo{display:inline-flex;border-radius:15px;background:var(--soft)}.duo .person{background:none}
+#later{background:var(--soft);border-left:3px solid var(--me);border-radius:4px 14px 14px 4px;padding:8px 10px 10px 14px;margin-bottom:10px;font-size:14px}#later div{display:flex;gap:10px;align-items:flex-start}#later span{flex:1;min-width:0;overflow-wrap:anywhere}#later b{font-weight:600;font-size:12.5px;color:var(--sub);display:block}#later>button{margin-top:6px;background:var(--card)}
+.prog:empty{display:none}.prog{margin-bottom:8px}.steps{list-style:none;margin:0 0 10px;padding:0;font-size:13.5px;line-height:1.75;color:var(--sub)}.steps li{padding-left:14px;border-left:2px solid var(--line);overflow-wrap:anywhere}.steps .now{color:var(--ink);font-weight:600;border-color:var(--c)}.half{opacity:.75;margin-bottom:10px}
+.pair{display:inline-flex;border-radius:15px;background:var(--soft)}.pair .person,.pair .person[aria-pressed=true]{background:none;box-shadow:none}.pair:has(.person[aria-pressed=true]){background:color-mix(in srgb,var(--c) 13%,var(--card));box-shadow:inset 0 0 0 2px var(--c)}.pair:has(.person[aria-pressed=true]) .mdl{color:var(--ink);border-color:color-mix(in srgb,var(--c) 35%,transparent)}
 .mdl{background:none;border-radius:0 15px 15px 0;border-left:1px solid var(--line);padding:5px 12px 5px 10px;font-size:13px;font-weight:500;color:var(--sub);white-space:nowrap}.mdl:hover{color:var(--ink)}.mdl::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 7px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.mdl.alone{border:0;border-radius:15px;background:var(--soft)}.mdl b{color:var(--err);font-weight:600}
 dialog .chips{margin-top:2px}dialog .fine{margin:6px 0 0;font-size:13px;color:var(--sub);line-height:1.6}
 .box{display:flex;gap:10px;align-items:flex-end;background:var(--soft);border-radius:18px;padding:7px 7px 7px 10px}.box:focus-within{box-shadow:0 0 0 2px var(--ink)}
@@ -142,7 +144,7 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 <nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
 <main><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
 <div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
-<footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div>
+<footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div><div id="later" hidden></div>
 <div class="box"><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
 <aside id="info" aria-label="방 정보"></aside>
@@ -211,7 +213,7 @@ function drawSide(){
     return put($('#list'),`<h2><span>${hits.length?`찾은 대화 ${hits.length}개`:'찾은 대화가 없습니다'}</span></h2>`+hits.map(h=>`<button class="go hit" data-room="${h.room}" data-hit="${h.id}"><span class="t"><span class="top"><b>${esc(h.title)}</b><time>${when(h.time)}</time></span><small>${h.who==='user'?'나':esc(ai(h.who).name)}: ${mark(h.text)}</small></span></button>`).join(''))}
   const row=(r,icon,sub,off)=>`<button class="go ${r.id===cur?'on':''} ${off?'off':''}" data-room="${r.id}" title="${esc(r.title)}" ${r.id===cur?'aria-current="true"':''}>${icon}<span class="t"><span class="top"><b>${esc(r.title)}</b><time>${r.pinned?'고정됨':r.last?when(r.updated):''}</time></span><small>${esc(r.busy?'답변 작성 중…':sub)}</small></span></button>`;
   const stack=r=>`<span class="stack" aria-hidden="true">${r.members.slice(0,4).map(k=>`<i style="background:var(--${k})">${esc(ai(k).name[0])}</i>`).join('')}</span>`;
-  const friend=m=>`<button class="go friend ${cur==='dm-'+m.id?'on':''} ${m.ready?'':'off'}" data-room="dm-${m.id}" title="${esc(m.name)}와 1:1 대화" ${cur==='dm-'+m.id?'aria-current="true"':''}>${av(m.id,m.name[0])}<span class="t"><span class="top"><b>${esc(m.name)}</b>${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</span>${duo(m)}</span></button>`;
+  const friend=m=>`<button class="go friend ${cur==='dm-'+m.id?'on':''} ${m.ready?'':'off'}" data-room="dm-${m.id}" title="${esc(m.name)}와 1:1 대화" ${cur==='dm-'+m.id?'aria-current="true"':''}>${av(m.id,m.name[0])}<span class="t"><span class="top"><b>${esc(m.name)}</b>${m.modelLabel?`<span class="using" title="지금 쓰는 모델: ${esc(m.modelLabel)}">${esc(m.modelLabel.replace(/^Gemini \d+ /,''))}</span>`:''}${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</span>${duo(m)}</span></button>`;
   // 접으면 얼굴만 한 줄로 남긴다. 한도가 얼마 안 남은 AI는 빨간 숫자로 알린다
   const face=m=>{const low=(m.usage?.limits||[]).filter(x=>x.main&&x.left<LOW).map(x=>x.left);return `<button class="go ${cur==='dm-'+m.id?'on':''} ${m.ready?'':'off'}" data-room="dm-${m.id}" title="${esc(m.name)}와 1:1 대화" ${cur==='dm-'+m.id?'aria-current="true"':''}>${av(m.id,m.name[0])}<span class="t"><b>${esc(m.name)}</b>${low.length?`<b class="low">${Math.min(...low)}% 남음</b>`:''}</span></button>`};
   put($('#list'),`<h2><button class="foldbtn" id="fold" aria-expanded="${!folded}">AI와 남은 사용량<span>${folded?'펼치기':'접기'}</span></button></h2>`+(folded?`<div class="faces">${S.members.map(face).join('')}</div>`:S.members.map(friend).join(''))+'<h2>단체방</h2>'+S.rooms.filter(r=>r.kind==='group').map(r=>row(r,stack(r),flat(r.last)||'아직 대화가 없습니다')).join(''))}
@@ -223,14 +225,14 @@ function quoteOf(id){const q=id&&room.messages.find(m=>m.id===id);return q?`<div
 function drawAns(m){const a=ai(m.who),fold=m.status==='done'&&m.text.length>1200&&m.round!==newest&&!open[m.id];let b;
   if(m.status==='manual')b=`<div class="text">피클은 자동 연결이 없어 직접 옮겨야 합니다. 아래 버튼을 누른 뒤 피클에 붙여넣고, 답을 여기에 붙여넣어 주세요.<pre class="req">${esc(m.request)}</pre><button class="pri" data-pickle="${m.id}">복사하고 피클 앱 열기</button><textarea data-paste="${m.id}" placeholder="피클의 답변 붙여넣기">${esc(drafts[m.id]||'')}</textarea><button class="pri" data-manual="${m.id}">답변 등록</button></div>`;
   else if(m.status==='queued')b='<div class="text wait">차례를 기다리는 중</div>';
-  else if(m.status==='running')b=`<div class="text wait"><span class="dots" role="img" aria-label="답변 작성 중"><i></i><i></i><i></i></span><span data-since="${m.started}"></span></div>`;
-  else if(m.status==='error')b=`<div class="text err">${esc(m.text)}</div>`;
+  else if(m.status==='running')b=`<div class="prog" data-live="${m.id}"></div><div class="text wait"><span class="dots" role="img" aria-label="답변 작성 중"><i></i><i></i><i></i></span><span data-since="${m.started}"></span></div>`;
+  else if(m.status==='error')b=`${m.partial?`<div class="text half">${md(m.partial)}</div>`:''}<div class="text err">${esc(m.text)}${m.partial?' 위는 멈추기 전까지 쓴 글입니다.':''}</div>`;
   else b=`<div class="text">${md(m.text)}</div>${fold?`<button class="more" data-open="${m.id}">전체 보기</button>`:''}`;
   return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}${m.model?`<span class="used" title="이 답을 쓴 모델">${esc(m.model)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
 function drawRound(r){const u=r.ask,council=r.ans.some(m=>m.stage);let list=r.ans,bar='';
   if(council){const now=Object.keys(STAGES).find(s=>r.ans.some(m=>m.stage===s&&LIVE.includes(m.status))),tab=tabs[u.id]||now||'final';list=r.ans.filter(m=>m.stage===tab);
     bar=`<b>회의</b><span class="seg" role="group" aria-label="회의 단계">${Object.entries(STAGES).map(([k,n],i)=>`<button data-tab="${k}" data-of="${u.id}" aria-pressed="${k===tab}">${i+1}. ${n}${k===now?' 중':''}</button>`).join('')}</span>`}
-  const led=u?.lead;if(led){const n=list.filter(ran).length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
+  const led=u?.lead;if(led){const n=room.messages.filter(m=>list[0]&&m.round===list[0].round&&ran(m)).length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
   const many=list.length>1&&!led,wide=many&&view==='cols'&&!tight(),to=[...new Set(r.ans.map(m=>ai(m.who).name))].join(', ');
   if(many)bar+=`<span class="sp"></span><span class="seg" role="group" aria-label="답변 보기 방식"><button data-view="list" aria-pressed="${!wide}">이어 보기</button><button data-view="cols" aria-pressed="${wide}">나란히</button></span>`;
   return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div><div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}<div class="${wide?'cols':''}">${list.map(drawAns).join('')}</div></div></section>`}
@@ -240,14 +242,22 @@ function emptyText(dm){
   return `<h3>무엇을 함께 해볼까요?</h3><p>방식을 고르고 아래에 질문을 쓰세요.</p><div class="ways">${ways.map(([k,n,d])=>`<button data-order="${k}" data-everyone="1"><b>${n}</b><small>${d}</small></button>`).join('')}</div>`}
 const LOGIN='<h3>로그인이 필요합니다</h3><p>메타 계정으로 로그인하면 바로 쓸 수 있습니다.</p><button class="pri" id="museLogin">뮤즈 로그인</button>';
 let newest=''; // 마지막 질문. 그보다 앞선 긴 답변은 접어 둔다
+// 입력창이 커져 대화 칸이 줄어도 맨 아래를 보고 있었으면 계속 맨 아래를 보여 준다
+let atEnd=true;$('#log').addEventListener('scroll',e=>{const l=e.target;atEnd=l.scrollHeight-l.scrollTop-l.clientHeight<120});new ResizeObserver(()=>{if(atEnd)$('#log').scrollTop=1e9}).observe($('#log'));
+// 답변 작성 중의 진행 상황. 이 칸만 따로 바꿔서 읽던 위치와 고른 글자가 흐트러지지 않게 한다
+function drawLive(){const el=$('#log'),stick=el.scrollHeight-el.scrollTop-el.clientHeight<120;
+  document.querySelectorAll('#log [data-live]').forEach(e=>{const v=room.messages.find(m=>m.id===e.dataset.live)?.live;if(!v)return;
+    const more=v.count-v.steps.length;
+    put(e,(v.steps.length?`<ol class="steps">${more>0?`<li>앞서 한 일 ${more}가지</li>`:''}${v.steps.map((t,i)=>`<li ${i===v.steps.length-1?'class="now"':''}>${esc(t)}</li>`).join('')}</ol>`:'')+(v.text?`<div class="text">${md(v.text)}</div>`:v.steps.length?'':'<div class="text wait">생각하는 중</div>'))});
+  if(stick)el.scrollTop=el.scrollHeight}
 function drawLog(){
-  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,tight(),room.messages,dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,S.members.length]);if(key===lastKey)return;
+  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,tight(),room.messages.map(({live,...m})=>m),dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,S.members.length]);if(key===lastKey)return drawLive();
   const el=$('#log'),stick=!lastKey.startsWith('["'+room.id+'"')||el.scrollHeight-el.scrollTop-el.clientHeight<120,top=el.scrollTop;
   document.querySelectorAll('[data-paste]').forEach(t=>drafts[t.dataset.paste]=t.value); // 붙여넣던 글 보관
-  lastKey=key;let prev='';newest=room.messages.findLast(m=>m.who==='user')?.id;
+  lastKey=key;let prev='';newest=room.messages.findLast(m=>m.who==='user'&&!m.during)?.id;
   el.innerHTML=rounds().map(r=>{const d=day((r.ask||r.ans[0]).time),h=d!==prev?`<div class="day">${d}</div>`:'';prev=d;return h+drawRound(r)}).join('');
   if(!room.messages.length||dm&&dm.needLogin)el.innerHTML+=`<div class="start">${emptyText(dm)}</div>`;
-  el.scrollTop=stick?el.scrollHeight:top;tick()}
+  el.scrollTop=stick?el.scrollHeight:top;drawLive();tick()}
 const tick=()=>document.querySelectorAll('[data-since]').forEach(e=>e.textContent=Math.max(0,Math.round(Date.now()/1000-e.dataset.since))+'초');
 function showNotes(v){notes=v;keep.notes=v?'1':'0';lastKey='';drawLog();drawStage();if(v)$('#log').scrollTop=1e9}
 function jump(id){const m=room.messages.find(x=>x.id===id);if(!m)return;if(in3d&&!notes)showNotes(true);if(m.stage)tabs[m.round]=m.stage;open[id]=1;drawLog();
@@ -267,7 +277,7 @@ const tint=id=>getComputedStyle(document.documentElement).getPropertyValue('--'+
 // 지금 하는 일에 맞는 자리와 설명. 실제 진행 상태만 보여 준다
 function doing(m,ask){
   if(m.stage==='final')return ['board','결론 정리 중'];if(m.stage)return ['seat',m.stage==='review'?'의견 검토 중':'의견 쓰는 중'];
-  if(m.lead&&m.who==='codex')return ['server','프로그램 실행 중'];if(m.lead&&m.who==='agy')return ['shelf','자료 조사 중'];
+  if(m.lead?.job==='run')return ['server','프로그램 실행 중'];if(m.lead?.job==='search')return ['shelf','조사와 그림 작업 중'];
   if(m.lead||ask?.work)return ['desk','파일 작업 중'];return ['seat','답변 쓰는 중']}
 function drawStage(){
   document.body.classList.toggle('in3d',in3d);document.body.classList.toggle('notes',notes);$('#stage').hidden=!in3d;
@@ -275,8 +285,8 @@ function drawStage(){
   $('#notes').textContent=notes?'대화 기록 닫기':'대화 기록 보기';$('#notes').setAttribute('aria-expanded',notes);
   if(!stage||!room)return;stage.show(in3d);if(!in3d)return;
   const r=info(),dm=room.kind==='dm',last=rounds().at(-1)||{ans:[]},A=last.ans,u=last.ask,w=dm?[]:leading()?['claude']:who(),say=m=>({id:m.id,text:flat(m.text).slice(0,160)});
-  const members=mates().map(m=>{const mine=A.filter(x=>x.who===m.id),on=mine.find(x=>x.status==='running'),wait=mine.find(x=>x.status==='queued'),end=mine.findLast(x=>x.status==='done'||x.status==='error'),[place,text]=on?doing(on,u):[];
-    return {id:m.id,name:m.name,color:tint(m.id),can:m.ready&&!dm&&!leading(),picked:w.includes(m.id),state:on?'running':wait?'queued':end?.status==='error'?'error':'idle',place,doing:text,since:on?.started,live:on?.id,say:end&&say(end)}});
+  const members=mates().map(m=>{const mine=A.filter(x=>x.who===m.id),on=mine.find(x=>x.status==='running'),wait=mine.find(x=>x.status==='queued'),end=mine.findLast(x=>x.status==='done'||x.status==='error'),[place,text]=on?doing(on,u):[],step=on?.live?.steps.at(-1);
+    return {id:m.id,name:m.name,color:tint(m.id),can:m.ready&&!dm&&!leading(),picked:w.includes(m.id),state:on?'running':wait?'queued':end?.status==='error'?'error':'idle',place,doing:step?step.slice(0,40):text,since:on?.started,live:on?.id,say:end&&say(end)}});
   const now=Object.keys(STAGES).findIndex(s=>A.some(m=>m.stage===s&&LIVE.includes(m.status))),meet=A.some(m=>m.stage),left=A.some(m=>LIVE.includes(m.status));
   stage.update({room:cur,members,me:{id:'me',name:'나',color:'#e0b400',state:'idle',say:u&&say(u)},
     board:{title:dm?ai(r.ai).name+'와 1:1 대화':r.title,text:u?.lead?`팀장 모드, 실행 ${A.filter(ran).length}/${RUNS}번`+(left?'':'. 끝났습니다'):r.goal||(u?flat(u.text).slice(0,120):'무엇을 함께 해볼까요?'),...(meet?{steps:Object.values(STAGES),now:now<0?3:now}:{})}});tick()}
@@ -306,14 +316,15 @@ function hint(dm){
   return {sequence:`${n.join(' → ')} 순서로, 앞 답변을 보고 이어서 답합니다`,parallel:`${list} 서로 보지 않고 동시에 답합니다`,council:`${w.map(k=>ai(k).name).join(', ')} 회의 후 ${ai(boss()||w[0]).name} 결론. AI를 ${w.length*2+1}번 불러 사용량이 더 듭니다`}[mode()]}
 const mdl=(m,c='')=>m.modelLabel?`<button class="mdl ${c}" data-model="${m.id}" title="${esc(m.name)}의 모델${m.id==='agy'?'과 권한':''} 바꾸기">${esc(m.modelLabel)}${m.id==='agy'&&info().commands?' <b>명령 허용</b>':''}</button>`:'';
 function drawCall(){
-  if(!room)return;const busy=room.messages.some(m=>LIVE.includes(m.status)),dm=room.kind==='dm'&&ai(room.ai),led=leading(),w=dm?[]:led?able():who();
-  $('#send').hidden=busy;$('#stop').hidden=!busy;
+  if(!room)return;const busy=room.busy,dm=room.kind==='dm'&&ai(room.ai),led=leading(),w=dm?[]:led?able():who();
+  $('#send').textContent=busy?'이어 말하기':'보내기';$('#stop').hidden=!busy;const wait=room.later||[];$('#later').hidden=!wait.length;
+  put($('#later'),wait.map(x=>`<div><span><b>${busy?'답변이 끝나면 전할 말':'아직 전하지 않은 말'}</b> ${esc(flat(x.text).slice(0,160))}</span><button class="bare" data-unsay="${x.id}">취소</button></div>`).join('')+(wait.length?`<button id="sayNow" title="${busy?'지금 답변을 멈추고 이 말을 전합니다':'이 말을 보냅니다'}">${busy?'답변 멈추고 바로 전하기':'지금 보내기'}</button>`:''));
   const wb=`<button id="work" role="switch" aria-checked="${work||led}" ${led?'disabled':''} title="켜면 이 방의 폴더에서 파일을 실제로 만들고 고칩니다"><i></i>작업 모드</button>`;
-  put($('#call'),dm?mdl(dm,'alone')+(dm.worker?'<span class="sp"></span>'+wb:''):mates().map(m=>`<span class="duo"><button class="person" data-pick="${m.id}" style="--c:var(--${m.id})" aria-pressed="${w.includes(m.id)}" ${m.ready?led?'disabled title="팀장 모드에서는 클로드가 필요한 AI를 부릅니다"':'':`disabled title="${m.needLogin?'로그인':'설치'} 필요"`}>${av(m.id,m.name[0],'s')}${esc(m.name)}${led&&m.id===boss()?' 팀장':''}</button>${mdl(m)}</span>`).join('')+
+  put($('#call'),dm?mdl(dm,'alone')+(dm.worker?'<span class="sp"></span>'+wb:''):mates().map(m=>`<span class="pair" style="--c:var(--${m.id})"><button class="person" data-pick="${m.id}" style="--c:var(--${m.id})" aria-pressed="${w.includes(m.id)}" ${m.ready?led?'disabled title="팀장 모드에서는 클로드가 필요한 AI를 부릅니다"':'':`disabled title="${m.needLogin?'로그인':'설치'} 필요"`}>${av(m.id,m.name[0],'s')}${esc(m.name)}${led&&m.id===boss()?' 팀장':''}</button>${mdl(m)}</span>`).join('')+
     `<span class="sp"></span><span class="seg" role="group" aria-label="답변 방식">${Object.entries(ORDERS).map(([k,[n,d]])=>`<button data-order="${k}" title="${d}" aria-pressed="${led?k==='lead':w.length>1&&k===mode()}" ${work&&!led&&k!=='lead'?'disabled':''}>${n}</button>`).join('')}</span>`+wb);
   $('#hint').textContent=hint(dm);
   $('#replying').hidden=!reply;put($('#replying'),reply?quoteOf(reply)+'<button class="bare" id="noReply">답장 취소</button>':'');
-  drawStage();$('#text').placeholder=dm?`${dm.name}에게 메시지 보내기`:led?`${ai(boss()||'claude').name} 팀장에게 맡길 일을 쓰세요`:mode()==='council'?'회의에 부칠 질문을 쓰세요':'메시지를 쓰세요';grow()}
+  drawStage();$('#text').placeholder=busy?'답변 중에도 이어서 쓸 수 있습니다':dm?`${dm.name}에게 메시지 보내기`:led?`${ai(boss()||'claude').name} 팀장에게 맡길 일을 쓰세요`:mode()==='council'?'회의에 부칠 질문을 쓰세요':'메시지를 쓰세요';grow()}
 let grown='';function grow(){const t=$('#text');if(grown===t.value)return;grown=t.value;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 
 // ---------- 오른쪽 ----------
@@ -431,7 +442,7 @@ async function modelForm(m){
   if(m.id==='agy'&&cmd!==had)await api('/api/commands',{room:rid,on:cmd});
   note();await refresh()}
 
-const send=run(async()=>{const t=$('#text');if(!t.value.trim()||!room||$('#send').hidden||$('#send').disabled)return;$('#send').disabled=true;
+const send=run(async()=>{const t=$('#text');if(!t.value.trim()||!room||$('#send').disabled)return;$('#send').disabled=true;
   try{await api('/api/send',{room:cur,text:t.value,targets:who(),order:mode(),work,reply_to:reply});t.value='';reply=once=null;note();await refresh();$('#log').scrollTop=1e9}finally{$('#send').disabled=false}});
 $('#send').onclick=send;$('#stop').onclick=run(async()=>{await api('/api/stop',{room:cur});await refresh()});
 $('#text').oninput=drawCall;$('#text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
@@ -469,10 +480,12 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(d.copy){const m=room.messages.find(x=>x.id===d.copy);await navigator.clipboard.writeText(m.status==='manual'?m.request:m.text);b.textContent='복사됨'}
   else if(d.pickle){await navigator.clipboard.writeText(room.messages.find(x=>x.id===d.pickle).request);b.textContent='복사됨. 피클에 붙여넣으세요';await api('/api/pickle',{})}
   else if(d.manual){await api('/api/manual',{room:cur,id:d.manual,text:document.querySelector(`[data-paste="${d.manual}"]`).value});note();await refresh()}
+  else if(b.id==='sayNow'){b.disabled=true;try{await api('/api/later',{room:cur,now:true})}finally{b.disabled=false}note();await refresh()}
+  else if(d.unsay){const x=room.later.find(y=>y.id===d.unsay);await api('/api/later',{room:cur,id:d.unsay});if(x&&!t.value.trim())t.value=x.text;note();await refresh();t.focus()}
   else if(d.model)await modelForm(ai(d.model));
   else if(d.set){const m=ai(d.set);if(await ask(m.name+' 설정',`<label for="ar">역할</label><textarea id="ar" rows="4">${esc(m.role)}</textarea>`,'저장')){await api('/api/ai',{id:m.id,role:$('#ar').value});note();await refresh()}}}));
 if(location.hash)history.replaceState(null,'','/');
 let down=false,quit=false;
-(async function poll(){if(quit)return;try{await refresh();if(down)note();down=false}catch(e){if(quit)return;down=true;note(e.message)}setTimeout(poll,1500)})();
+(async function poll(){if(quit)return;try{await refresh();if(down)note();down=false}catch(e){if(quit)return;down=true;note(e.message)}setTimeout(poll,room?.busy?800:1500)})();
 setInterval(tick,1000);
 </script></body></html>

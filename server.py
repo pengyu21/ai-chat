@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import site_ftp
 
-VERSION = "2.4.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.5.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -54,6 +54,9 @@ HIDDEN = ("muse", "pickle")     # 잠시 빼 둔 AI. 여기서 이름을 지우�
 lock = threading.RLock()
 procs = {}          # 메시지 id -> 실행 중인 프로세스
 cancelled = set()   # 중지한 메시지 id
+live = {}           # 메시지 id -> 답변 작성 중의 진행 상황 (저장하지 않는다)
+working = set()     # 답변이 진행 중인 방
+held = set()        # 사용자가 중지해서, 이어 말한 것을 자동으로 전하지 않을 방
 models = {"claude": [{"id": k, "name": v, "efforts": list(EFFORT)} for k, v in CLAUDE_MODELS.items()]}     # AI -> 고를 수 있는 모델
 codex_base = {"model": "", "effort": ""}    # 코덱스 프로그램에 정해 둔 모델. 따로 고르지 않으면 이것을 쓴다
 accounts = {}       # AI -> 로그인 계정, 요금제, 남은 사용량
@@ -185,7 +188,7 @@ def room_members(r):
 
 
 def busy(r):
-    return any(m["status"] in ("running", "queued") for m in r["messages"])
+    return r["id"] in working or any(m["status"] in ("running", "queued") for m in r["messages"])
 
 
 def startup():
@@ -240,7 +243,7 @@ def model_label(ai, model, effort):
     return " ".join(x for x in (model_name(ai, model), EFFORT.get(effort, effort)) if x) if model else ""
 
 
-def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False, log=None):
+def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False):
     """(명령, 표준입력). 평소에는 읽기 전용, 작업 모드에서는 이 방의 폴더 안에만 쓸 수 있다.
     commands: 안티그래비티의 명령 실행. 켜면 --sandbox가 있어도 폴더 밖까지 읽고 쓸 수 있어(시험으로 확인) 사용자가 방마다 직접 켠다"""
     m = ["--model", model] if model else []
@@ -248,12 +251,12 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
         tools = "Read,Glob,Grep,WebSearch" + (",Edit,Write" if work else "")
         return [exe, "-p", "--tools", tools, "--allowedTools", "WebSearch", "--setting-sources", "project",
                 "--permission-mode", "acceptEdits" if work else "default",
-                "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", *m,
+                "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--include-partial-messages", *m,
                 *(["--effort", effort] if effort else [])], prompt
     if ai == "codex":
         box = ["workspace-write", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
                "-c", "sandbox_workspace_write.exclude_slash_tmp=true"] if work else ["read-only"]
-        return [exe, "exec", "--skip-git-repo-check", "--sandbox", *box, *m,
+        return [exe, "exec", "--json", "--skip-git-repo-check", "--sandbox", *box, *m,
                 *(["-c", f"model_reasoning_effort={effort}"] if effort else []), "-"], prompt
     if ai == "agy":
         # 이번 실행에만 적용되는 권한: 이 방의 폴더만 허용하고, 명령 실행은 작업할 때 사용자가 켜 둔 방에서만 허용
@@ -263,7 +266,7 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
         m = ["--model", f"{model}-{effort}" if effort else model] if model else []
         return [exe, "--mode", "accept-edits" if work else "plan", "--sandbox", "--disable-slash-commands",
                 "--settings", json.dumps({"permissions": rule}), "--add-dir", str(folder), *m,
-                *(["--log-file", str(log)] if log else []), "-p", prompt], None
+                "--output-format", "stream-json", "-p", prompt], None
     if ai == "muse":
         return [exe, "exec", "--disable-write", "--disable-shell", "--disable-request-user-input",
                 "--no-foreign-personal-context", "--no-session-log", "--contributor-mode", "off", *m, prompt], None
@@ -331,6 +334,8 @@ def lead_note(room, target, ai):
     left = LEAD_RUNS - step["runs"]
     runner, self_run = step["runner"] and ai[step["runner"]]["name"], target["who"] == "agy" and bool(room.get("commands"))
     request = next((m["text"] for m in room["messages"] if m["id"] == target["round"]), "")
+    request = "\n\n".join([clip(request, 6000), *("(일하는 도중에 사용자가 덧붙인 말. 앞의 말과 다르면 이 말을 따른다)\n" + clip(m["text"], 3000)
+                                                  for m in room["messages"] if m.get("during") == target["round"])])
     ways = []
     if left > 0 and runner:
         ways.append(f"@@실행 : 다음 줄부터 {runner}가 실행할 명령과 확인할 점을 적는다. 앞으로 {left}번 맡길 수 있다. "
@@ -353,7 +358,7 @@ def lead_note(room, target, ai):
                  "지금 더 고친 것이 있으면 고친 뒤에는 실행해 보지 못했다고 밝힌다.")
     if step.get("note"):
         text += "\n" + step["note"]
-    return text + f"\n\n=== 사용자가 맡긴 일 ===\n{clip(request, 6000)}\n=== 맡긴 일 끝 ==="
+    return text + f"\n\n=== 사용자가 맡긴 일 ===\n{request}\n=== 맡긴 일 끝 ==="
 
 
 def lead_order(text):
@@ -382,6 +387,8 @@ def make_prompt(room, ai_id, ai, upto, work=False):
             q = by_id.get(m.get("reply_to"))
             quote = f"({name(q['who'])}의 이 말에 대한 답장: \"{clip(' '.join(q['text'].split()), 600)}\")\n" if q else ""
             lines.append(f"[{name(m['who'])}]\n{quote}{m['text']}")
+        elif m.get("partial"):
+            lines.append(f"[{name(m['who'])} - 쓰다가 중간에 멈춘 답]\n{m['partial']}")
     talk = "\n\n".join(lines)
     limit = MAX_COUNCIL_ASK + 1500 if stage else MAX_PROMPT
     if len(talk) > limit:
@@ -642,34 +649,174 @@ def backup(folder):
         shutil.rmtree(long_path(old), ignore_errors=True)
 
 
-def read_answer(ai_id, out, err):
-    """(글, 실제로 쓴 모델, 생각 깊이, 실패했는지)"""
-    if ai_id == "claude":
+TOOLS = {"Read": "파일 읽기", "read_file": "파일 읽기", "view_file": "파일 읽기", "Write": "파일 쓰기", "write_file": "파일 쓰기",
+         "Edit": "파일 고치기", "edit_file": "파일 고치기", "replace_file_content": "파일 고치기", "Glob": "파일 찾기", "Grep": "내용 찾기",
+         "list_dir": "폴더 보기", "grep_search": "내용 찾기", "WebSearch": "인터넷 검색", "search_web": "인터넷 검색", "web_search": "인터넷 검색",
+         "read_url_content": "웹 페이지 읽기", "generate_image": "그림 그리기", "run_command": "명령 실행", "command_execution": "명령 실행", "send_message": "보조 AI에게 전달"}
+
+
+def tool_step(name, info):
+    """'파일 읽기: a.txt'처럼 지금 하는 일을 한 줄로 적는다"""
+    info = {str(k).lower().replace("_", ""): v for k, v in (info or {}).items() if isinstance(v, str) and v.strip()}
+    path = next((info[k] for k in ("filepath", "path", "targetfile", "absolutepath", "directorypath") if k in info), "")
+    what = re.split(r"[\\/]", path.rstrip("\\/"))[-1] or next((info[k] for k in ("imagename", "query", "pattern", "url", "commandline", "command", "prompt") if k in info), "")
+    return f"{TOOLS.get(name) or f'도구 사용 ({name})'}{': ' + clip_line(what, 90) if what else ''}"
+
+
+def clip_line(text, n):
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[:n] + "…"
+
+
+class Stream:
+    """AI 프로그램이 한 줄씩 내보내는 기록을 읽어 진행 상황과 최종 답을 모은다"""
+    def __init__(self, ai, mid):
+        self.ai, self.raw, self.parts, self.final = ai, [], [], ""
+        self.model, self.talk, self.failed, self.errors = "", "", False, []
+        self.view = live[mid] = {"steps": [], "count": 0, "text": ""}
+
+    def step(self, text):
+        if not self.view["steps"] or self.view["steps"][-1] != text:
+            self.view["count"] += 1
+            self.view["steps"] = (self.view["steps"] + [text])[-5:]
+
+    def write(self, text, new=False):
+        """지금까지 쓴 글. new면 새 문단으로 시작한다"""
+        if new or not self.parts:
+            self.parts.append("")
+        self.parts[-1] += text
+        self.view["text"] = "\n\n".join(p.strip() for p in self.parts if p.strip())[-8000:]
+
+    def feed(self, line):
         try:
-            d = json.loads(out)
+            d = json.loads(line)
+            if not isinstance(d, dict):
+                raise ValueError
+        except ValueError:
+            self.raw.append(line)
+            if self.ai == "muse":
+                self.write(line)
+            return
+        try:
+            getattr(self, self.ai)(d)
+        except (KeyError, TypeError, AttributeError) as e:     # 프로그램이 새 판으로 바뀌어 모양이 달라져도 답은 받는다
+            print("진행 상황을 읽지 못했습니다", self.ai, repr(e)[:200])
+
+    def claude(self, d):
+        kind = d.get("type")
+        if kind == "stream_event" and not d.get("parent_tool_use_id"):
+            e = d["event"]
+            if e["type"] == "content_block_start" and e["content_block"]["type"] == "text":
+                self.write("", True)
+            elif e["type"] == "content_block_delta" and e["delta"]["type"] == "text_delta":
+                self.write(e["delta"]["text"])
+        elif kind == "assistant":
+            for x in d["message"]["content"]:
+                if x["type"] == "tool_use":
+                    self.step(tool_step(x["name"], x["input"]))
+        elif kind == "result":
             used = d.get("modelUsage") or {}
-            return str(d.get("result") or "").strip(), max(used, key=lambda k: used[k].get("outputTokens", 0), default=""), "", bool(d.get("is_error"))
-        except (ValueError, AttributeError):
-            return out.strip(), "", "", False
-    if ai_id == "codex":
-        head = err[:3000]
-        model, effort = re.search(r"^model: (\S+)", head, re.M), re.search(r"^reasoning effort: (\w+)", head, re.M)
-        return out.strip(), model[1] if model else "", effort[1] if effort else "", False
-    return out.strip(), "", "", False
+            self.final, self.failed = str(d.get("result") or ""), bool(d.get("is_error"))
+            self.model = max(used, key=lambda k: used[k].get("outputTokens", 0), default="")
+
+    def codex(self, d):
+        kind, x = d.get("type"), d.get("item") or {}
+        if kind == "item.started" and x["type"] == "command_execution":
+            told = re.sub(r'^"?[^"]*powershell\.exe"? -Command ', "", x["command"], flags=re.I).strip("\"' ")
+            told = re.sub(r"^Set-Location .*?; \[Console\].*?; \$env:PYTHONIOENCODING = \S+ *;? *", "", told)
+            self.step(tool_step("command_execution", {"command": told}))
+        elif kind == "item.started" and x["type"] == "file_change":
+            self.step("파일 고치기: " + clip_line(", ".join(Path(f["path"]).name for f in x["changes"]), 90))
+        elif kind in ("item.started", "item.completed") and x["type"] == "web_search":
+            self.step(tool_step("web_search", x))
+        elif kind == "item.completed" and x["type"] == "agent_message":
+            self.final = x["text"]
+            self.write(x["text"], True)
+        elif kind in ("error", "turn.failed"):
+            self.errors.append(d.get("message") or (d.get("error") or {}).get("message") or "")
+            self.failed = kind == "turn.failed"
+
+    def agy(self, d):
+        kind = d.get("event")
+        if kind == "init":
+            self.talk = self.talk or d["conversation_id"]
+        elif kind == "step_update":
+            x = d["step_update"]
+            if x["step_type"] == "tool":
+                name, info = x.get("tool_name", ""), (x.get("tool_info") or {}).get("parameters")
+                if x["state"] == "ACTIVE":
+                    self.step(tool_step(name, info))
+            elif x["step_type"] == "subagent" and x["state"] == "ACTIVE":     # 그림은 보조 AI에게 맡겨서 그린다
+                for one in x["subagent_info"]["subagents"]:
+                    self.step("그림 그리는 중" if "image" in one["type_name"] else "보조 AI에게 맡김: " + clip_line(one.get("role", ""), 60))
+            elif x["step_type"] == "agent_response" and x.get("text_delta") and x["conversation_id"] == self.talk:
+                self.write(x["text_delta"], getattr(self, "at", None) != x["step_index"])
+                self.at = x["step_index"]
+        elif kind == "result" and d["result"].get("conversation_id", self.talk) == self.talk:
+            self.final = d["result"].get("response") or ""
+            self.failed = d["result"].get("status") != "SUCCESS" and not self.final.strip()
+            self.errors.append(str(d["result"].get("error") or ""))
 
 
-def collect_pics(log, folder):
-    """안티그래비티가 이번에 만든 그림을 방 폴더로 복사한다. 중간에 중지했어도 그때까지 만든 것은 남긴다"""
+def made_pics(talk):
+    """안티그래비티가 이 대화에서 만든 그림. 먼저 만든 것부터"""
+    found = (AGY_BRAIN / talk).glob("*") if re.fullmatch(r"[0-9a-f-]{36}", talk) else []
+    return sorted((p for p in found if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.stat().st_size), key=lambda p: p.stat().st_mtime)
+
+
+def pic_name(p):
+    return re.sub(r"_\d{13}$", "", p.stem)
+
+
+def watch_pics(said, mid):
+    """그림을 그리는 동안은 기록이 나오지 않으므로, 저장되는 그림을 보고 한 장씩 알린다"""
+    seen = 0
+    while mid in live:
+        try:
+            done = made_pics(said.talk)
+        except OSError:
+            done = []
+        for n, p in enumerate(done[seen:], seen + 1):
+            said.step(f"그림 {n}장째 완성: {pic_name(p)}")
+        seen = max(seen, len(done))
+        time.sleep(1.5)
+
+
+def follow(p, stdin, limit, feed):
+    """답을 한 줄씩 받아 넘긴다. (오류 출력, 시간을 넘겼는지)를 돌려준다"""
+    err, late = [], threading.Event()
+
+    def write():
+        try:
+            p.stdin.write(stdin)
+            p.stdin.close()
+        except OSError:     # 읽기 전에 꺼진 경우. 이유는 오류 출력에 나온다
+            pass
+
+    def stop():
+        late.set()
+        kill(p)
+    side = [threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True)]
+    if stdin:
+        side.append(threading.Thread(target=write, daemon=True))
+    timer = threading.Timer(limit, stop)
+    for t in (*side, timer):
+        t.start()
     try:
-        talk = re.search(r"conversation=([0-9a-f-]{36})", log.read_text(encoding="utf-8", errors="replace"))
-        log.unlink(missing_ok=True)
-    except OSError:
-        return []
+        for line in p.stdout:
+            feed(line)
+        p.wait()
+    finally:
+        timer.cancel()
+    side[0].join(5)
+    return "".join(err), late.is_set()
+
+
+def collect_pics(talk, folder):
+    """안티그래비티가 이번에 만든 그림을 방 폴더로 복사한다. 중간에 중지했어도 그때까지 만든 것은 남긴다"""
     made = []
-    for src in sorted((AGY_BRAIN / talk[1]).glob("*") if talk else [], key=lambda p: p.stat().st_mtime):
-        if src.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or not src.stat().st_size:
-            continue
-        name = re.sub(r"_\d{13}$", "", src.stem)
+    for src in made_pics(talk):
+        name = pic_name(src)
         to, n = folder / PICS / (name + src.suffix), 2
         while to.exists():      # 있던 그림은 덮어쓰지 않는다
             to, n = to.with_name(f"{name}_{n}{src.suffix}"), n + 1
@@ -689,8 +836,7 @@ def ask_ai(rid, mid, ai_id, work=False):
         room = load_room(rid)
         folder = room_dir(room)
     model, effort = ai[ai_id]["model"], ai[ai_id]["effort"]
-    log = DATA / f"agy-{mid}.log" if ai_id == "agy" else None
-    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"), log)
+    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"))
     with lock:
         if mid in cancelled:
             return "error", "중지했습니다.", []
@@ -700,30 +846,25 @@ def ask_ai(rid, mid, ai_id, work=False):
                              creationflags=subprocess.CREATE_NO_WINDOW)
         procs[mid] = p
         update_message(rid, mid, status="running", started=time.time(), model=model_label(ai_id, model, effort))
-    late, pics = False, []
+    said, pics, limit = Stream(ai_id, mid), [], WORK_TIMEOUT if work else TIMEOUT
+    if ai_id == "agy":
+        threading.Thread(target=watch_pics, args=(said, mid), daemon=True).start()
+    err, late = follow(p, stdin, limit, said.feed)
     try:
-        limit = WORK_TIMEOUT if work else TIMEOUT
-        out, err = p.communicate(stdin, timeout=limit)
-    except subprocess.TimeoutExpired:
-        kill(p)
-        p.communicate()
-        late = True
-    if log:
-        try:
-            pics = collect_pics(log, folder)
-        except OSError as e:
-            print("그림을 옮기지 못했습니다", repr(e)[:300])
+        pics = collect_pics(said.talk, folder)
+    except OSError as e:
+        print("그림을 옮기지 못했습니다", repr(e)[:300])
     if late:
         return "error", f"{limit // 60}분 안에 답이 오지 않아 중지했습니다.", pics
     if mid in cancelled:
         return "error", "중지했습니다.", pics
-    text, used, depth, failed = read_answer(ai_id, out, err)
-    if used:        # 고른 모델과 실제로 답한 모델이 다를 수 있어 실제 것을 남긴다
-        update_message(rid, mid, model=model_label(ai_id, used, depth or effort))
+    text = (said.final or "".join(said.raw)).strip()
+    if said.model:      # 고른 모델과 실제로 답한 모델이 다를 수 있어 실제 것을 남긴다
+        update_message(rid, mid, model=model_label(ai_id, said.model, effort))
     if not text and "auto-denied" in err:
         return "error", "허용되지 않은 작업(이 방의 폴더 밖 파일 등)을 하려다 멈췄습니다. 필요한 파일을 이 방의 폴더에 넣고 다시 시켜 주세요.", pics
-    if p.returncode or failed or not text:
-        detail = (text or err.strip() or "답변이 비어 있습니다.")[-1200:]
+    if p.returncode or said.failed or not text:
+        detail = (" ".join(x for x in said.errors if x) or text or err.strip() or "답변이 비어 있습니다.")[-1200:]
         return "error", f"오류가 났습니다 (코드 {p.returncode})\n{detail}", pics
     return "done", text, pics
 
@@ -746,6 +887,9 @@ def run_ai(rid, mid, ai_id, work=False, after=None):
         status, text = "error", f"실행하지 못했습니다: {e}"
     with lock:
         procs.pop(mid, None)
+        wrote = live.pop(mid, {}).get("text", "")
+        if status == "error" and wrote and wrote not in text:      # 쓰다 만 글도 남겨 둔다
+            extra["partial"] = wrote
         site_wait.pop(rid, None)
         if after and mid not in cancelled:
             text, more = after(status, text, extra.get("files") or [])
@@ -792,16 +936,72 @@ def run_or_agy(rid, mid, a, work=False):
     run_ai(rid, new["id"], "agy", work)
 
 
+def start(rid, fn, *args):
+    """답변을 시작한다. 다 끝나면 그 사이에 사용자가 이어 말한 것을 전한다"""
+    def job():
+        try:
+            fn(rid, *args)
+        except Exception as e:
+            print("답변 진행 실패", repr(e)[:300])
+        with lock:
+            working.discard(rid)
+            stopped = rid in held
+            held.discard(rid)
+        if not stopped:
+            try:
+                send_later(rid)
+            except Exception:       # 보관함에 되돌려 두었으니 화면에서 다시 보낼 수 있다
+                pass
+    working.add(rid)
+    threading.Thread(target=job, daemon=True).start()
+
+
+def keep_later(r, b, text):
+    """답변 중에 온 말을 보관한다"""
+    members, later = room_members(r), r.setdefault("later", [])
+    most = MAX_COUNCIL_ASK if b.get("order") == "council" else MAX_PROMPT - 1000
+    if sum(len(x["text"]) + 2 for x in later) + len(text) > most:
+        raise ValueError("답변 중에 이어 쓴 말이 너무 깁니다. 답변이 끝난 뒤 보내 주세요")
+    later.append({"id": uuid.uuid4().hex[:12], "text": text, "targets": [a for a in b.get("targets") or [] if a in members],
+                  "order": b.get("order"), "work": b.get("work") is True, "reply_to": b.get("reply_to")})
+    held.discard(r["id"])       # 중지를 누른 뒤에 새로 쓴 말이면 전하려는 것이다
+    save_room(r)
+
+
+def send_later(rid):
+    """보관해 둔 말을 한 번에 묶어 보낸다"""
+    with lock:
+        try:
+            r = load_room(rid)
+        except ValueError:      # 그 사이에 지운 방
+            return
+        later = r.get("later") or []
+        if not later or busy(r):
+            return
+        r["later"] = []
+        save_room(r)
+    try:
+        api_send({**later[-1], "room": rid, "text": "\n\n".join(x["text"] for x in later),
+                  "targets": list(dict.fromkeys(a for x in later for a in x["targets"])),
+                  "reply_to": next((x["reply_to"] for x in reversed(later) if x["reply_to"]), None)})
+    except Exception as e:
+        print("이어 말한 것을 보내지 못했습니다", repr(e)[:300])
+        with lock:
+            r = load_room(rid)
+            r["later"] = later + (r.get("later") or [])
+            save_room(r)
+        raise
+
+
 def run_all(rid, jobs, order, work=False):
+    if order == "parallel" and not work:    # 작업 모드는 서로 덮어쓰지 않게 항상 순서대로
+        return together(rid, jobs, run_or_agy)
     for mid, a in jobs:
-        if order == "parallel" and not work:    # 작업 모드는 서로 덮어쓰지 않게 항상 순서대로
-            threading.Thread(target=run_or_agy, args=(rid, mid, a), daemon=True).start()
-        else:
-            run_or_agy(rid, mid, a, work)
+        run_or_agy(rid, mid, a, work)
 
 
-def together(rid, jobs):
-    threads = [threading.Thread(target=run_ai, args=(rid, mid, a), daemon=True) for mid, a in jobs]
+def together(rid, jobs, run=None):
+    threads = [threading.Thread(target=run or run_ai, args=(rid, mid, a), daemon=True) for mid, a in jobs]
     for t in threads:
         t.start()
     for t in threads:
@@ -860,6 +1060,11 @@ def run_lead(rid, ask_id, mid, boss, search):
 
     def back(tag, note, who=None):
         room = load_room(rid)
+        if room.get("later"):       # 일하는 중에 사용자가 덧붙인 말은 팀장의 다음 차례에 바로 전한다
+            room["messages"] += [msg("user", x["text"], work=True, lead=True, during=ask_id) for x in room["later"]]
+            room["later"] = []
+            save_room(room)
+            note += " 사용자가 일하는 중에 덧붙인 말이 있으니 이번 차례에 반영한다."
         who = who or lead_boss(room_members(room)) or boss
         if who == "agy" and boss == "claude":
             tag = "클로드 대신 " + tag
@@ -945,12 +1150,18 @@ def api_send(b):
         raise ValueError("내용을 입력해 주세요")
     if len(text) > MAX_PROMPT - 1000:
         raise ValueError("메시지가 너무 깁니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
+    with lock:
+        r = load_room(b.get("room"))
+        if busy(r):
+            keep_later(r, b, text)
+            return {"ok": True, "later": True}
     if b.get("work") is True or b.get("order") == "lead":
         site_waiting(load_room(b.get("room")))      # 파일이 많으면 오래 걸리는 첫 비교를 lock 밖에서 끝내 둔다
     with lock:
         r = load_room(b.get("room"))
         if busy(r):
-            raise ValueError("아직 답변 중입니다")
+            keep_later(r, b, text)
+            return {"ok": True, "later": True}
         if site_running(r["id"]):
             raise ValueError("홈페이지 작업이 끝난 뒤 보내 주세요")
         members = room_members(r)
@@ -994,7 +1205,7 @@ def api_send(b):
             r["messages"].append(m)
             r["updated"] = time.time()
             save_room(r)
-            threading.Thread(target=run_lead, args=(r["id"], ask["id"], m["id"], boss, search), daemon=True).start()
+            start(r["id"], run_lead, ask["id"], m["id"], boss, search)
             return {"ok": True}
         if council:
             host = lead_boss(members) or targets[0]      # 마무리는 클로드. 사용량이 부족하면 안티그래비티
@@ -1005,7 +1216,7 @@ def api_send(b):
             r["updated"] = time.time()
             save_room(r)
             plan = {s: [(m["id"], m["who"]) for m in ms] for s, ms in made.items()}
-            threading.Thread(target=run_council, args=(r["id"], plan["opinion"], plan["review"], plan["final"][0]), daemon=True).start()
+            start(r["id"], run_council, plan["opinion"], plan["review"], plan["final"][0])
             return {"ok": True}
         jobs = []
         for a in targets:
@@ -1017,12 +1228,30 @@ def api_send(b):
             r["messages"].append(m)
         r["updated"] = time.time()
         save_room(r)
-    threading.Thread(target=run_all, args=(r["id"], jobs, b.get("order"), work), daemon=True).start()
+        start(r["id"], run_all, jobs, b.get("order"), work)
+    return {"ok": True}
+
+
+def api_later(b):
+    """답변 중에 쓴 말을 취소하거나, 지금 답변을 멈추고 바로 전한다"""
+    with lock:
+        r = load_room(b.get("room"))
+        if b.get("now") is not True:
+            r["later"] = [x for x in r.get("later") or [] if x["id"] != b.get("id")]
+            save_room(r)
+            return {"ok": True}
+        if busy(r):
+            api_stop(b)
+            held.discard(r["id"])       # 멈추면 start가 이어서 전한다
+            return {"ok": True}
+    send_later(r["id"])
     return {"ok": True}
 
 
 def api_stop(b):
     with lock:
+        if b.get("room") in working:
+            held.add(b["room"])
         for m in load_room(b.get("room"))["messages"]:
             if m["status"] in ("running", "queued"):
                 cancelled.add(m["id"])
@@ -1100,7 +1329,7 @@ def api_room_delete(b):
         if site_running(r["id"]):
             raise ValueError("홈페이지 작업이 끝난 뒤 지워 주세요")
         if r["kind"] == "dm":       # 1:1 방은 목록에 남기고 대화만 비운다
-            r["messages"] = []
+            r["messages"], r["later"] = [], []
             save_room(r)
         else:
             room_path(r["id"]).unlink()
@@ -1466,7 +1695,7 @@ def site_work(rid, folder, c, pw, job, token):
             job.update(end, running=False)
 
 
-POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/manual": api_manual, "/api/room/new": api_room_new,
+POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, "/api/manual": api_manual, "/api/room/new": api_room_new,
          "/api/room/edit": api_room_edit, "/api/usage": api_usage, "/api/pickle": api_pickle,
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
@@ -1516,6 +1745,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/api/room/"):
                 with lock:
                     r = load_room(self.path[len("/api/room/"):])
+                    r["busy"] = busy(r)
+                    for m in r["messages"]:
+                        if m["id"] in live:
+                            m["live"] = dict(live[m["id"]])
                 return self.reply(200, r)
             self.reply(404, {"error": "없는 주소"})
         except ValueError as e:
