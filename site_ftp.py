@@ -331,9 +331,18 @@ class Site:
             raise Stop(f"이 방의 폴더에 이미 '{EDIT}' 폴더가 있습니다. 덮어쓰지 않으려고 멈췄습니다. 그 폴더의 이름을 바꾼 뒤 다시 해 주세요")
         work = folder / GETTING
         shutil.rmtree(work, ignore_errors=True)
-        skipped, saved, queue, seen = [], 0, [""], set()
-        while queue:
+        skipped, saved, queue, seen, files, looked = [], 0, [""], set(), [], 0
+
+        def alive():
+            if self.job.get("cancel"):
+                shutil.rmtree(work, ignore_errors=True)
+                raise Stop("내려받기를 중지했습니다. 전에 받은 파일은 그대로입니다")
+
+        while queue:        # 먼저 목록만 훑어 전체 개수와 용량을 알아낸다
+            alive()
             d = queue.pop(0)
+            looked += 1
+            self.job["text"] = f"받을 파일을 세는 중: 폴더 {looked}개 확인, 파일 {len(files)}개 찾음"
             try:
                 rows = self.list(d)
             except Missing:
@@ -344,9 +353,6 @@ class Site:
             if not d and not any(n == ".htaccess" for n, _, _ in rows):     # 목록에 숨김 파일을 안 보여 주는 서버가 많다
                 rows.append((".htaccess", False, -1))
             for name, is_dir, size in rows:
-                if self.job.get("cancel"):
-                    shutil.rmtree(work, ignore_errors=True)
-                    raise Stop("내려받기를 중지했습니다. 전에 받은 파일은 그대로입니다")
                 rel = f"{d}/{name}" if d else name
                 if BAD_NAME.search(name) or rel.lower() in seen:
                     skipped.append(f"{rel} : 윈도우에서 쓸 수 없거나 겹치는 이름")
@@ -367,23 +373,29 @@ class Site:
                 if size > MAX_SIZE:
                     skipped.append(f"{rel} : 1MB 초과")
                     continue
-                try:
-                    data = self.read(rel)
-                except Missing:
-                    if size >= 0:
-                        skipped.append(f"{rel} : 받을 권한이 없음")
-                    continue
-                if SECRET.search(data):
-                    skipped.append(f"{rel} : 비밀번호나 DB 접속 정보가 있을 수 있어 저장하지 않음")
-                    continue
-                try:
-                    save(work / ORIG / rel, data)
-                    save(work / EDIT / rel, for_edit(data))
-                except OSError:
-                    skipped.append(f"{rel} : 이 PC에 저장할 수 없음 (경로가 너무 긺)")
-                    continue
-                saved += 1
-                self.job["text"] = f"코드 파일 {saved}개를 받았습니다"
+                files.append((rel, size))
+        at = {"done": 0, "total": len(files), "bytes": 0, "size": sum(max(0, s) for _, s in files), "since": time.time()}
+        for n, (rel, size) in enumerate(files):
+            alive()
+            self.job.update(text=rel, progress={**at, "done": n})
+            at["bytes"] += max(0, size)
+            try:
+                data = self.read(rel)
+            except Missing:
+                if size >= 0:
+                    skipped.append(f"{rel} : 받을 권한이 없음")
+                continue
+            if SECRET.search(data):
+                skipped.append(f"{rel} : 비밀번호나 DB 접속 정보가 있을 수 있어 저장하지 않음")
+                continue
+            try:
+                save(work / ORIG / rel, data)
+                save(work / EDIT / rel, for_edit(data))
+            except OSError:
+                skipped.append(f"{rel} : 이 PC에 저장할 수 없음 (경로가 너무 긺)")
+                continue
+            saved += 1
+        self.job.update(text="받은 파일을 정리하는 중", progress={**at, "done": len(files)})
         if not saved:
             raise Stop("받을 코드 파일이 없습니다. 1번 연결 확인에서 홈페이지 폴더를 다시 골라 주세요")
         try:

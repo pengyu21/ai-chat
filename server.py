@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import site_ftp
 
-VERSION = "2.3.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.3.2"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -1006,7 +1006,9 @@ def site_waiting(r):
 def site_brief(r):
     """방 목록과 함께 자주 보내는 요약"""
     on = (SITES / r["id"] / "config.json").exists()
-    return {"on": on, "waiting": len(site_waiting(r)) if on else 0, "running": site_running(r["id"])}
+    p = (site_jobs.get(r["id"]) or {}).get("progress")
+    return {"on": on, "waiting": len(site_waiting(r)) if on else 0, "running": site_running(r["id"]),
+            "percent": p["done"] * 100 // p["total"] if p and p["total"] else None}
 
 
 def site_note(room):
