@@ -5,7 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "2.2.0"               # 바꿀 때 버전기록.md에도 적는다
+import site_ftp
+
+VERSION = "2.3.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -19,6 +21,7 @@ TIMEOUT = 600                   # AI 한 명의 최대 응답 시간(초)
 WORK_TIMEOUT = 1800             # 작업 모드일 때의 최대 시간(초)
 WORKERS = ("claude", "codex", "agy")   # 작업 모드에서 파일을 만들고 고칠 수 있는 AI (폴더 밖 쓰기가 막히는지 시험을 통과한 것만)
 BACKUPS = DATA / "backup"       # 작업 직전의 방 폴더 사본 (방마다 따로)
+SITES = DATA / "site"           # 방마다 홈페이지 접속 정보와 되돌리기 기록. AI가 쓸 수 없는 곳이다
 BACKUP_KEEP = 10                # 방마다 남겨 둘 백업 수
 BACKUP_MAX = 300 * 1024 * 1024  # 방 폴더가 이보다 크면 백업할 수 없어 작업하지 않는다
 MAX_PROMPT = 20000              # 윈도우 명령줄 길이 제한 때문에 넘기지 않는다
@@ -49,6 +52,9 @@ accounts = {}       # AI -> 로그인 계정, 요금제, 남은 사용량
 usage_locks = {}    # AI -> 같은 조회가 겹치지 않게 하는 잠금
 muse_login = {"proc": None, "text": ""}
 idle = {"sec": 0}
+site_jobs = {}      # 방 -> 홈페이지 작업의 진행 상황
+site_pw = {}        # 방 -> 저장하지 않기로 한 비밀번호. 프로그램을 끄면 사라진다
+site_wait = {}      # 방 -> 고쳤지만 아직 올리지 않은 파일
 
 
 # ---------- 저장 ----------
@@ -346,6 +352,7 @@ def make_prompt(room, ai_id, ai, upto, work=False):
         place += f"\n이 방의 목적: {room['goal']}"
     place += (f"\n이 방의 작업 폴더 이름은 '{room['folder']}'이고 지금 현재 폴더가 그곳이다. "
               f"대화에 '{room['folder']}\\'로 시작하는 경로가 나오면 현재 폴더를 뜻한다.")
+    place += site_note(room)
     return (f"너는 채팅방의 '{ai[ai_id]['name']}'이다. 역할: {ai[ai_id]['role']}\n{place}\n"
             "사용자의 마지막 메시지에 한국어로 답한다. 네 몫의 답만 쓰고, 이름표는 붙이지 않으며, "
             "다른 참가자의 말을 지어내지 않는다. " + ("" if ai_id == "codex" and target.get("lead") else work_rule(ai_id, work, WORK / room["folder"])) + "\n\n"
@@ -603,6 +610,7 @@ def run_ai(rid, mid, ai_id, work=False, after=None):
         status, text = "error", f"실행하지 못했습니다: {e}"
     with lock:
         procs.pop(mid, None)
+        site_wait.pop(rid, None)
         if after and mid not in cancelled:
             text, more = after(status, text, extra.get("files") or [])
             extra.update(more)
@@ -724,7 +732,7 @@ def api_state():
             last = r["messages"][-1]["text"][:60] if r["messages"] else ""
             rooms.append({k: r[k] for k in ("id", "title", "kind", "ai", "updated")} 
                          | {"last": last, "busy": busy(r), "members": room_members(r), "goal": r.get("goal", ""),
-                            "pinned": bool(r.get("pinned")), "folder": r.get("folder", "")})
+                            "pinned": bool(r.get("pinned")), "folder": r.get("folder", ""), "site": site_brief(r)})
     rooms.sort(key=lambda r: (not r["pinned"], -r["updated"]))
     return {"members": members, "rooms": rooms, "version": VERSION}
 
@@ -739,6 +747,8 @@ def api_send(b):
         r = load_room(b.get("room"))
         if busy(r):
             raise ValueError("아직 답변 중입니다")
+        if site_running(r["id"]):
+            raise ValueError("홈페이지 작업이 끝난 뒤 보내 주세요")
         members = room_members(r)
         quoted = next((m for m in r["messages"] if m["id"] == b.get("reply_to")), None)
         targets = [a for a in dict.fromkeys(b.get("targets") or []) if a in members]
@@ -844,7 +854,7 @@ def api_room_edit(b):
         else:
             old = r["title"]
             r.update(room_info(b))
-            if r["title"] != old and not busy(r) and drop_empty(r):     # 빈 폴더만 새 이름으로 바꾼다
+            if r["title"] != old and not busy(r) and not site_running(r["id"]) and drop_empty(r):     # 빈 폴더만 새 이름으로 바꾼다
                 r["folder"] = ""
         save_room(r)
         room_dir(r)
@@ -876,11 +886,15 @@ def api_room_delete(b):
         r = load_room(b.get("room"))
         if busy(r):
             raise ValueError("답변 중에는 지울 수 없습니다. 먼저 중지해 주세요")
+        if site_running(r["id"]):
+            raise ValueError("홈페이지 작업이 끝난 뒤 지워 주세요")
         if r["kind"] == "dm":       # 1:1 방은 목록에 남기고 대화만 비운다
             r["messages"] = []
             save_room(r)
         else:
             room_path(r["id"]).unlink()
+            (SITES / r["id"] / "config.json").unlink(missing_ok=True)    # 접속 정보는 지우고 되돌리기 기록은 남긴다
+            site_pw.pop(r["id"], None)
             drop_empty(r)           # 파일이 있으면 폴더는 남긴다
             if all(p.name.startswith("dm-") for p in ROOMS.glob("*.json")):
                 new_room("AI 단체방")
@@ -935,6 +949,8 @@ def shutdown():
 
 
 def api_quit(_):
+    if any(site_running(rid) in ("put", "undo") for rid in list(site_jobs)):
+        raise ValueError("홈페이지에 올리는 중입니다. 끝난 뒤 종료해 주세요")
     threading.Timer(0.5, shutdown).start()
     return {"ok": True}
 
@@ -942,7 +958,7 @@ def api_quit(_):
 def watch_idle():
     while True:
         time.sleep(10)
-        idle["sec"] = 0 if procs else idle["sec"] + 10
+        idle["sec"] = 0 if procs or any(map(site_running, list(site_jobs))) else idle["sec"] + 10
         if idle["sec"] >= IDLE_EXIT:
             shutdown()
         if idle["sec"] < 60:
@@ -964,9 +980,247 @@ def api_folder(b):
     return {"ok": True}
 
 
+# ---------- 홈페이지 (FTP) ----------
+def site_conf(rid):
+    f = SITES / rid / "config.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
+def site_save(rid, c):
+    write_json(SITES / rid / "config.json", c)
+
+
+def site_running(rid):
+    """진행 중인 작업 이름. 없으면 None"""
+    job = site_jobs.get(rid)
+    return job["action"] if job and job["running"] else None
+
+
+def site_waiting(r):
+    if r["id"] not in site_wait:
+        folder = WORK / (r.get("folder") or "-")
+        site_wait[r["id"]] = [rel for rel, _new, _old in site_ftp.edits(folder)]
+    return site_wait[r["id"]]
+
+
+def site_brief(r):
+    """방 목록과 함께 자주 보내는 요약"""
+    on = (SITES / r["id"] / "config.json").exists()
+    return {"on": on, "waiting": len(site_waiting(r)) if on else 0, "running": site_running(r["id"])}
+
+
+def site_note(room):
+    """홈페이지가 연결된 방에서 AI에게 알려 줄 규칙"""
+    c = site_conf(room["id"])
+    if not c:
+        return ""
+    if not (WORK / room["folder"] / site_ftp.EDIT).is_dir():
+        return ("\n이 방은 사용자의 홈페이지와 연결돼 있지만 아직 코드를 내려받지 않았다. 코드가 필요하면 화면 위쪽의 '홈페이지' 버튼을 눌러 "
+                "내려받아 달라고 사용자에게 부탁한다.")
+    text = (f"\n이 방은 사용자의 홈페이지와 연결돼 있다. '{site_ftp.EDIT}' 폴더가 서버에서 받은 코드의 사본이다. 고칠 때는 이 폴더의 파일만 필요한 부분만 직접 고친다. "
+            f"'{site_ftp.ORIG}' 폴더는 비교용이니 절대 고치지 않는다. 파일 안의 charset 표시는 바꾸지 않고, 서버에 없는 새 폴더는 만들지 않는다. "
+            f"보안 때문에 받지 않은 파일은 '{site_ftp.SKIPPED}'에 있다. "
+            "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다.")
+    if c.get("log"):
+        names = {"get": "내려받음", "put": "서버에 올림", "undo": "서버를 되돌림", "reset": "고친 내용을 버림"}
+        text += " 최근 일: " + ", ".join(f"{time.strftime('%m-%d %H:%M', time.localtime(x['time']))} {names[x['action']]}"
+                                       + (f"({', '.join(x['files'][:5])})" if x.get("files") else "") for x in c["log"][-4:]) + "."
+    return text
+
+
+def site_file(r):
+    """예전 FTP 도구가 쓰던 방 폴더의 접속정보.json. 있으면 (경로, 내용)"""
+    f = WORK / (r.get("folder") or "-") / "접속정보.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8-sig"))
+        return (f, d) if isinstance(d, dict) else (f, {})
+    except (OSError, ValueError):
+        return f, {}
+
+
+def wipe_password(f):
+    try:
+        d = json.loads(f.read_text(encoding="utf-8-sig"))
+        if isinstance(d, dict) and d.get("비밀번호"):
+            d["비밀번호"] = ""
+            f.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as e:
+        if f.exists():
+            print("비밀번호를 지우지 못한 파일", f, repr(e)[:200])
+
+
+def api_site(rid):
+    with lock:
+        r = load_room(rid)
+        c = site_conf(rid)
+        job = {k: v for k, v in (site_jobs.get(rid) or {}).items() if k != "cancel"} or None
+        if not (job and job["running"]):
+            site_wait.pop(rid, None)        # 사용자가 직접 고친 것도 보이게 다시 센다
+        out = {"on": bool(c), "job": job, "waiting": site_waiting(r) if c else [], "busy": busy(r)}
+        if c:
+            stamp = site_ftp.undo_stamp(SITES / rid)
+            out.update({k: c[k] for k in ("host", "port", "user", "ssl", "base")}, log=c.get("log", [])[-6:][::-1],
+                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp),
+                       got=(WORK / (r.get("folder") or "-") / site_ftp.ORIG).is_dir())
+        else:
+            _f, d = site_file(r)
+            out["found"] = {"host": str(d.get("호스트") or ""), "port": d.get("포트") or 21, "user": str(d.get("아이디") or ""),
+                            "ssl": d.get("암호화접속") is not False, "base": str(d.get("홈페이지폴더") or ""),
+                            "password": bool(d.get("비밀번호"))} if d else None
+    return out
+
+
+def site_base(text):
+    parts = [x for x in str(text or "").replace("\\", "/").split("/") if x.strip()]
+    if any(x in (".", "..") or re.search(r"[\x00-\x1f]", x) for x in parts):
+        raise ValueError("홈페이지 폴더 이름이 올바르지 않습니다")
+    return "/".join(parts)[:300]
+
+
+def site_free(rid):
+    if site_running(rid):
+        raise ValueError("홈페이지 작업이 진행 중입니다")
+
+
+def clean_host(text):
+    return re.sub(r"(?i)^ftps?://", "", str(text or "").strip()).rstrip("/")
+
+
+def api_site_save(b):
+    host, user = clean_host(b.get("host")), str(b.get("user", "")).strip()
+    try:
+        port = int(b.get("port") or 21)
+    except ValueError:
+        raise ValueError("포트는 숫자로 적어 주세요")
+    if host.lower().startswith("sftp://") or port == 22:
+        raise ValueError("SFTP(포트 22)는 아직 지원하지 않습니다. 호스팅 업체에 FTP 포트(보통 21)를 확인해 주세요")
+    if not re.fullmatch(r"[A-Za-z0-9가-힣.-]{1,200}", host) or not 0 < port < 65536:
+        raise ValueError("호스트나 포트가 올바르지 않습니다. 예: ftp.example.com, 21")
+    pw = str(b.get("password") or "")
+    if not user or re.search(r"[\r\n\0]", user + pw):
+        raise ValueError("아이디와 비밀번호를 확인해 주세요")
+    with lock:
+        r = load_room(b.get("room"))
+        rid = r["id"]
+        site_free(rid)
+        old = site_conf(rid) or {}
+        same = (old.get("host"), old.get("port"), old.get("user")) == (host, port, user)
+        f, d = site_file(r)
+        if not pw and same:
+            pw = site_pw.get(rid) or (site_ftp.unhide(old["pw"]) if old.get("pw") else "")
+        if not pw and (clean_host(d.get("호스트")), str(d.get("아이디") or "").strip()) == (host, user):
+            pw = str(d.get("비밀번호") or "")
+        if not pw:
+            raise ValueError("비밀번호를 입력해 주세요")
+        c = {"host": host, "port": port, "user": user, "ssl": b.get("ssl") is not False, "base": site_base(b.get("base")),
+             "log": old.get("log", [])}
+        site_pw.pop(rid, None)
+        if b.get("remember") is False:
+            site_pw[rid] = pw
+        else:
+            c["pw"] = site_ftp.hide(pw)
+        site_save(rid, c)
+        site_jobs.pop(rid, None)
+        if r.get("folder"):         # AI가 읽을 수 있는 파일과 그 백업에 비밀번호를 남겨 두지 않는다
+            for x in (f, *(BACKUPS / r["folder"]).glob("*/" + f.name)):
+                wipe_password(x)
+    return {"ok": True}
+
+
+def api_site_base(b):
+    with lock:
+        rid = load_room(b.get("room"))["id"]
+        site_free(rid)
+        c = site_conf(rid)
+        if not c:
+            raise ValueError("먼저 접속 정보를 입력해 주세요")
+        c["base"] = site_base(b.get("base"))
+        site_save(rid, c)
+    return api_site_run({"room": rid, "action": "check"})
+
+
+def api_site_trust(b):
+    """사용자가 믿기로 한 인증서의 지문을 기억한다. 다음부터 이 지문과 다르면 접속하지 않는다"""
+    with lock:
+        rid = load_room(b.get("room"))["id"]
+        site_free(rid)
+        mark, c = (site_jobs.get(rid) or {}).get("cert"), site_conf(rid)
+        if not mark or not c or mark != b.get("cert"):
+            raise ValueError("연결 확인을 다시 해 주세요")
+        c["cert"] = mark
+        site_save(rid, c)
+    return api_site_run({"room": rid, "action": "check"})
+
+
+def api_site_cancel(b):
+    job = site_jobs.get(load_room(b.get("room"))["id"])
+    if job and job["action"] == "get":      # 올리기와 되돌리기는 중간에 멈추면 홈페이지가 깨질 수 있다
+        job["cancel"] = True
+    return {"ok": True}
+
+
+SITE_STEPS = {"check": "서버에 접속하는 중", "get": "파일 목록을 읽는 중", "preview": "서버와 비교하는 중", "put": "올릴 준비를 하는 중",
+              "undo_preview": "되돌릴 내용을 확인하는 중", "undo": "되돌릴 준비를 하는 중", "reset": "고친 내용을 버리는 중"}
+
+
+def api_site_run(b):
+    action = b.get("action")
+    if action not in SITE_STEPS:
+        raise ValueError("없는 작업입니다")
+    with lock:
+        r = load_room(b.get("room"))
+        rid = r["id"]
+        site_free(rid)
+        c = site_conf(rid)
+        if not c:
+            raise ValueError("먼저 접속 정보를 입력해 주세요")
+        if busy(r):
+            raise ValueError("AI가 답변하는 중입니다. 끝난 뒤 다시 눌러 주세요")
+        pw = site_pw.get(rid) or (site_ftp.unhide(c["pw"]) if c.get("pw") else "")
+        if not pw and action != "reset":
+            raise ValueError("비밀번호를 저장하지 않아 다시 입력해야 합니다. 접속 설정을 눌러 주세요")
+        job = site_jobs[rid] = {"action": action, "running": True, "ok": None, "text": SITE_STEPS[action], "started": time.time()}
+        folder = room_dir(r)
+    threading.Thread(target=site_work, args=(rid, folder, c, pw, job, str(b.get("token") or "")), daemon=True).start()
+    return {"ok": True}
+
+
+def site_work(rid, folder, c, pw, job, token):
+    action, safe = job["action"], SITES / rid
+    s = site_ftp.Site(c, pw, job)
+    end = {}
+    try:
+        if action in ("get", "reset"):
+            backup(folder)
+        got = (site_ftp.reset(folder) or {} if action == "reset" else
+               {"check": s.check, "get": lambda: s.get(folder), "preview": lambda: s.preview(folder),
+                "put": lambda: s.put(folder, safe, token), "undo_preview": lambda: s.undo_preview(safe),
+                "undo": lambda: s.undo(folder, safe, token)}[action]())
+        if action in ("get", "put", "undo", "reset"):
+            with lock:
+                now = site_conf(rid) or c
+                now["log"] = (now.get("log", []) + [{"time": time.time(), "action": action, **{k: got[k] for k in ("files", "count") if k in got}}])[-20:]
+                site_save(rid, now)
+        end = {**got, "ok": True, "text": ""}
+    except site_ftp.BadCert as e:
+        end = {"ok": False, "text": str(e), "cert": e.mark}
+    except ValueError as e:
+        end = {"ok": False, "text": str(e)}
+    except Exception as e:
+        print("홈페이지 작업 실패", action, repr(e)[:300])
+        end = {"ok": False, "text": f"작업하지 못했습니다: {str(e)[:200] or type(e).__name__}"}
+    finally:
+        s.close()
+        with lock:
+            site_wait.pop(rid, None)
+            job.update(end, running=False)
+
+
 POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/manual": api_manual, "/api/room/new": api_room_new,
          "/api/room/edit": api_room_edit, "/api/usage": api_usage, "/api/pickle": api_pickle,
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/folder": api_folder,
+         "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
+         "/api/site/trust": api_site_trust, "/api/site/cancel": api_site_cancel,
          "/api/muse-login": api_muse_login, "/api/quit": api_quit}
 
 
@@ -1007,6 +1261,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, api_state())
             if self.path.startswith("/api/search?"):
                 return self.reply(200, api_search(parse_qs(urlsplit(self.path).query).get("q", [""])[0]))
+            if self.path.startswith("/api/site/"):
+                return self.reply(200, api_site(self.path[len("/api/site/"):]))
             if self.path.startswith("/api/room/"):
                 with lock:
                     r = load_room(self.path[len("/api/room/"):])
