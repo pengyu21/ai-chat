@@ -1,13 +1,14 @@
 """AI 통합채팅 - 내 PC 안에서만 열리는 채팅 서버 (파이썬 기본 기능만 사용)"""
-import glob, json, os, re, shutil, subprocess, sys, tempfile, threading, time, uuid
+import glob, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, uuid, zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+import mimetypes
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.5.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -34,6 +35,12 @@ MUSE_AUTH = HOME / ".config/muse/auth.json"
 USAGE_EVERY = 10 * 60           # 채팅 창이 열려 있는 동안 남은 사용량을 다시 확인하는 간격(초)
 USAGE_GAP = 60                  # 답변이 끝날 때마다 확인하되 이 간격(초)보다 자주 하지는 않는다
 PLAN_EVERY = 30 * 60            # 안티그래비티 요금제 이름을 다시 확인하는 간격(초)
+ATTACH = "첨부"                 # 채팅에 넣은 파일을 담는 방 폴더 안의 폴더. AI는 여기서 열어 본다
+ATTACH_MAX = 30 * 1024 * 1024   # 파일 하나의 최대 크기
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+REPO = "pengyu21/ai-chat"       # 다른 PC는 여기서 새 버전을 받는다. 이 PC처럼 .git 폴더가 있으면 받지 않는다
+UPDATE_EVERY = 60 * 60          # 새 버전을 다시 확인하는 간격(초)
+KEEP_DIRS = {"data", "작업실", "이전버전"}   # 업데이트할 때 건드리지 않는 개인 폴더
 IDLE_EXIT = 30 * 60             # 채팅 창을 닫고 이 시간(초)이 지나면 스스로 꺼진다
 
 DEFAULT_AI = {
@@ -245,7 +252,7 @@ def model_label(ai, model, effort):
     return " ".join(x for x in (model_name(ai, model), EFFORT.get(effort, effort)) if x) if model else ""
 
 
-def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False):
+def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False, images=()):
     """(명령, 표준입력). 평소에는 읽기 전용, 작업 모드에서는 이 방의 폴더 안에만 쓸 수 있다.
     commands: 안티그래비티의 명령 실행. 켜면 --sandbox가 있어도 폴더 밖까지 읽고 쓸 수 있어(시험으로 확인) 사용자가 방마다 직접 켠다"""
     m = ["--model", model] if model else []
@@ -258,7 +265,8 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
     if ai == "codex":
         box = ["workspace-write", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
                "-c", "sandbox_workspace_write.exclude_slash_tmp=true"] if work else ["read-only"]
-        return [exe, "exec", "--json", "--skip-git-repo-check", "--sandbox", *box, *m,
+        pics = [x for img in images for x in ("--image", str(img))]     # 코덱스는 그림을 따로 넘겨야 본다
+        return [exe, "exec", *pics, "--json", "--skip-git-repo-check", "--sandbox", *box, *m,
                 *(["-c", f"model_reasoning_effort={effort}"] if effort else []), "-"], prompt
     if ai == "agy":
         # 이번 실행에만 적용되는 권한: 이 방의 폴더만 허용하고, 명령 실행은 작업할 때 사용자가 켜 둔 방에서만 허용
@@ -388,7 +396,8 @@ def make_prompt(room, ai_id, ai, upto, work=False):
         if m["status"] == "done" and m["text"] and m.get("stage") != "review":    # 지난 회의의 검토 글은 길어서 뺀다
             q = by_id.get(m.get("reply_to"))
             quote = f"({name(q['who'])}의 이 말에 대한 답장: \"{clip(' '.join(q['text'].split()), 600)}\")\n" if q else ""
-            lines.append(f"[{name(m['who'])}]\n{quote}{m['text']}")
+            files = f"\n(첨부한 파일: {', '.join(x.replace('/', chr(92)) for x in m['attach'])})" if m.get("attach") else ""
+            lines.append(f"[{name(m['who'])}]\n{quote}{m['text']}{files}")
         elif m.get("partial"):
             lines.append(f"[{name(m['who'])} - 쓰다가 중간에 멈춘 답]\n{m['partial']}")
     talk = "\n\n".join(lines)
@@ -405,11 +414,67 @@ def make_prompt(room, ai_id, ai, upto, work=False):
     place += (f"\n이 방의 작업 폴더 이름은 '{room['folder']}'이고 지금 현재 폴더가 그곳이다. "
               f"대화에 '{room['folder']}\\'로 시작하는 경로가 나오면 현재 폴더를 뜻한다.")
     place += site_note(room)
+    sent = last_attach(room, upto)
+    if sent:
+        place += ("\n사용자가 마지막 메시지에 파일을 첨부했다: " + ", ".join(x.replace("/", "\\") for x in sent)
+                  + ". 현재 폴더 기준 경로다. 그림이면 직접 보고, 문서면 열어 읽은 뒤 그 내용을 바탕으로 답한다. 열지 못했으면 못 열었다고 말한다.")
     return (f"너는 채팅방의 '{ai[ai_id]['name']}'이다. 역할: {ai[ai_id]['role']}\n{place}\n"
             "사용자의 마지막 메시지에 한국어로 답한다. 네 몫의 답만 쓰고, 이름표는 붙이지 않으며, "
             "다른 참가자의 말을 지어내지 않는다. " + ("" if (target.get("lead") or {}).get("job") == "run" else work_rule(ai_id, work, WORK / room["folder"], room.get("commands"))) + "\n\n"
             f"=== 대화 기록 ===\n{talk}\n=== 대화 기록 끝 ===" + (f"\n\n{council_note(room, target, ai)}" if stage else "")
             + (f"\n\n{lead_note(room, target, ai)}" if target.get("lead") else ""))
+
+
+def last_attach(room, upto):
+    """upto 앞의 마지막 사용자 메시지에 붙은 파일"""
+    last = None
+    for m in room["messages"]:
+        if m["id"] == upto:
+            break
+        if m["who"] == "user":
+            last = m
+    return (last or {}).get("attach") or []
+
+
+def clean_attach(r, items):
+    """방 폴더의 첨부 폴더 안에 실제로 있는 파일만 남긴다"""
+    if not r.get("folder"):
+        return []
+    root = (WORK / r["folder"] / ATTACH).resolve()
+    out = []
+    for x in items or []:
+        x = str(x).replace("\\", "/")
+        p = (WORK / r["folder"] / x).resolve()
+        if x.startswith(ATTACH + "/") and p.parent == root and p.is_file() and x not in out:
+            out.append(x)
+    return out[:20]
+
+
+def api_attach(rid, name, data):
+    if not data:
+        raise ValueError("빈 파일입니다")
+    if len(data) > ATTACH_MAX:
+        raise ValueError(f"파일 하나는 {ATTACH_MAX // 1024 // 1024}MB까지 넣을 수 있습니다")
+    with lock:
+        folder = room_dir(load_room(rid))
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name).name).strip(" .") or "파일"
+    stem, suf = Path(name).stem[:80] or "파일", Path(name).suffix[:12]
+    box = folder / ATTACH
+    box.mkdir(exist_ok=True)
+    dst, i = box / f"{stem}{suf}", 2
+    while dst.exists():
+        dst, i = box / f"{stem} ({i}){suf}", i + 1
+    dst.write_bytes(data)
+    return {"path": f"{ATTACH}/{dst.name}", "name": dst.name, "image": suf.lower() in IMAGE_EXT, "size": len(data)}
+
+
+def room_file(rid, rel):
+    """화면에 보여 줄 첨부 파일. 그 방의 첨부 폴더 밖은 열지 않는다"""
+    with lock:
+        r = load_room(rid)
+    if not clean_attach(r, [rel]):
+        raise ValueError("없는 파일입니다")
+    return (WORK / r["folder"] / rel).read_bytes(), mimetypes.guess_type(rel)[0] or "application/octet-stream"
 
 
 def clean_env():
@@ -838,7 +903,8 @@ def ask_ai(rid, mid, ai_id, work=False):
         room = load_room(rid)
         folder = room_dir(room)
     model, effort = ai[ai_id]["model"], ai[ai_id]["effort"]
-    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"))
+    images = [folder / x for x in last_attach(room, mid) if Path(x).suffix.lower() in IMAGE_EXT]
+    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"), images)
     with lock:
         if mid in cancelled:
             return "error", "중지했습니다.", []
@@ -958,14 +1024,14 @@ def start(rid, fn, *args):
     threading.Thread(target=job, daemon=True).start()
 
 
-def keep_later(r, b, text):
+def keep_later(r, b, text, attach=()):
     """답변 중에 온 말을 보관한다"""
     members, later = room_members(r), r.setdefault("later", [])
     most = MAX_COUNCIL_ASK if b.get("order") == "council" else MAX_PROMPT - 1000
     if sum(len(x["text"]) + 2 for x in later) + len(text) > most:
         raise ValueError("답변 중에 이어 쓴 말이 너무 깁니다. 답변이 끝난 뒤 보내 주세요")
     later.append({"id": uuid.uuid4().hex[:12], "text": text, "targets": [a for a in b.get("targets") or [] if a in members],
-                  "order": b.get("order"), "work": b.get("work") is True, "reply_to": b.get("reply_to")})
+                  "order": b.get("order"), "work": b.get("work") is True, "reply_to": b.get("reply_to"), "attach": list(attach)})
     held.discard(r["id"])       # 중지를 누른 뒤에 새로 쓴 말이면 전하려는 것이다
     save_room(r)
 
@@ -985,7 +1051,8 @@ def send_later(rid):
     try:
         api_send({**later[-1], "room": rid, "text": "\n\n".join(x["text"] for x in later),
                   "targets": list(dict.fromkeys(a for x in later for a in x["targets"])),
-                  "reply_to": next((x["reply_to"] for x in reversed(later) if x["reply_to"]), None)})
+                  "reply_to": next((x["reply_to"] for x in reversed(later) if x["reply_to"]), None),
+                  "attach": list(dict.fromkeys(a for x in later for a in x.get("attach") or []))})
     except Exception as e:
         print("이어 말한 것을 보내지 못했습니다", repr(e)[:300])
         with lock:
@@ -1131,7 +1198,8 @@ def api_state():
         members.append({"id": k, **v, "ready": exe and not need_login, "needLogin": need_login,
                         "manual": k == "pickle", "short": short(k), "worker": k in WORKERS, "models": models.get(k, []),
                         "modelLabel": model_label(k, v["model"], v["effort"]),
-                        "baseLabel": model_label(k, "", "") if k == "codex" else "", "usage": accounts.get(k), "tracked": k in USAGE})
+                        "baseLabel": model_label(k, "", "") if k == "codex" else "", "usage": accounts.get(k), "tracked": k in USAGE,
+                        "loggingIn": bool(logins.get(k) and logins[k].poll() is None)})
     rooms = []
     with lock:
         for p in ROOMS.glob("*.json"):
@@ -1143,26 +1211,30 @@ def api_state():
                          | {"last": last, "busy": busy(r), "members": room_members(r), "goal": r.get("goal", ""),
                             "pinned": bool(r.get("pinned")), "folder": r.get("folder", ""), "commands": bool(r.get("commands")), "site": site_brief(r)})
     rooms.sort(key=lambda r: (not r["pinned"], -r["updated"]))
-    return {"members": members, "rooms": rooms, "version": VERSION}
+    return {"members": members, "rooms": rooms, "version": VERSION,
+            "update": update["latest"] if update["latest"] and ver(update["latest"]) > ver(VERSION) else ""}
 
 
 def api_send(b):
     text = str(b.get("text", "")).strip()
+    if not text and b.get("attach"):
+        text = "첨부한 파일을 봐 주세요."
     if not text:
         raise ValueError("내용을 입력해 주세요")
     if len(text) > MAX_PROMPT - 1000:
         raise ValueError("메시지가 너무 깁니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
     with lock:
         r = load_room(b.get("room"))
+        attach = clean_attach(r, b.get("attach"))
         if busy(r):
-            keep_later(r, b, text)
+            keep_later(r, b, text, attach)
             return {"ok": True, "later": True}
     if b.get("work") is True or b.get("order") == "lead":
         site_waiting(load_room(b.get("room")))      # 파일이 많으면 오래 걸리는 첫 비교를 lock 밖에서 끝내 둔다
     with lock:
         r = load_room(b.get("room"))
         if busy(r):
-            keep_later(r, b, text)
+            keep_later(r, b, text, attach)
             return {"ok": True, "later": True}
         if site_running(r["id"]):
             raise ValueError("홈페이지 작업이 끝난 뒤 보내 주세요")
@@ -1198,7 +1270,8 @@ def api_send(b):
                 backup(room_dir(r))
             except OSError as e:
                 raise ValueError(f"백업하지 못해 작업을 시작하지 않았습니다: {str(e)[:300]}")
-        ask = msg("user", text, work=work, **({"lead": True} if lead else {}), **({"reply_to": quoted["id"]} if quoted else {}))
+        ask = msg("user", text, work=work, **({"lead": True} if lead else {}), **({"reply_to": quoted["id"]} if quoted else {}),
+                  **({"attach": attach} if attach else {}))
         r["messages"].append(ask)
         if lead:
             search = boss == "claude" and usable("agy", members)
@@ -1381,6 +1454,56 @@ def api_commands(b):
     return {"ok": True}
 
 
+LOGIN_CMD = {"claude": (["auth", "logout"], ["auth", "login"]), "codex": (["logout"], ["login"]), "agy": (["logout"], ["login"])}
+logins = {}         # AI -> 로그인 창 프로세스
+
+
+def api_login(d):
+    """보이는 창을 열어 로그인한다. switch면 먼저 로그아웃한다. 창이 닫히면 계정 정보를 다시 읽는다"""
+    ai = d.get("ai")
+    exe = find_exe(ai) if ai in LOGIN_CMD else None
+    if not exe:
+        raise ValueError("이 PC에 설치되어 있지 않습니다")
+    if logins.get(ai) and logins[ai].poll() is None:
+        raise ValueError("이미 로그인 창이 열려 있습니다. 작업 표시줄에서 그 창을 찾아 주세요")
+    with lock:
+        rooms = [json.loads(f.read_text(encoding="utf-8")) for f in ROOMS.glob("*.json")]
+    if any(m.get("who") == ai and m["status"] in ("running", "queued") for r in rooms for m in r["messages"]):
+        raise ValueError("이 AI가 답변하는 중입니다. 답변이 끝난 뒤 다시 눌러 주세요")
+    py = Path(sys.executable).with_name("python.exe")
+    p = subprocess.Popen([str(py), str(Path(__file__).resolve()), "--login", ai, exe, "1" if d.get("switch") else "0"],
+                         creationflags=subprocess.CREATE_NEW_CONSOLE)
+    logins[ai] = p
+
+    def after():
+        p.wait()
+        if ai == "agy":
+            agy_tier.update(plan="", at=0)
+        accounts.pop(ai, None)
+        load_usage(ai)
+    threading.Thread(target=after, daemon=True).start()
+    return {"ok": True}
+
+
+def login_window(ai, exe, switch):
+    """--login: 로그인 창 안에서 도는 부분"""
+    name = DEFAULT_AI[ai]["name"]
+    os.system(f"title {name} {'계정 전환' if switch else '로그인'}")
+    out, into = LOGIN_CMD[ai]
+    if switch:
+        print(f"{name}에서 지금 계정을 로그아웃합니다...\n")
+        subprocess.run([exe, *out])
+    print(f"\n{name} 로그인을 시작합니다. 브라우저가 열리면 쓸 계정으로 로그인해 주세요.")
+    print("브라우저가 열리지 않으면 아래에 나오는 주소를 복사해 브라우저에 붙여 넣으세요.\n")
+    code = subprocess.run([exe, *into]).returncode
+    print("\n" + ("로그인이 끝났습니다." if code == 0 else "로그인이 끝나지 않은 것 같습니다. 채팅 화면에서 다시 눌러 주세요."))
+    print("이 창을 닫으면(엔터) 채팅 화면에 새 계정이 표시됩니다.")
+    try:
+        input()
+    except EOFError:
+        pass
+
+
 def api_muse_login(_):
     """메타 로그인을 시작하고, 화면에 보여줄 주소와 확인 코드를 돌려준다"""
     exe = find_exe("muse")
@@ -1402,6 +1525,69 @@ def api_muse_login(_):
         time.sleep(0.5)
     time.sleep(1)
     return {"text": re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", muse_login["text"]).strip()[:1500]}
+
+
+# ---------- 업데이트 (다른 PC) ----------
+update = {"latest": "", "busy": False}
+
+
+def ver(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v))
+
+
+def fetch(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": "ai-chat-update"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def watch_update():
+    if (BASE / ".git").exists():        # 코드를 고치는 PC는 깃허브에 올리는 쪽이다
+        return
+    while True:
+        try:
+            text = fetch(f"https://raw.githubusercontent.com/{REPO}/main/server.py").decode("utf-8")
+            m = re.search(r'^VERSION = "([\d.]+)"', text, re.M)
+            if m:
+                update["latest"] = m[1]
+        except Exception as e:
+            print("새 버전 확인 실패:", repr(e)[:200])
+        time.sleep(UPDATE_EVERY)
+
+
+def api_update(_):
+    """깃허브의 최신 코드로 바꾸고 다시 시작한다. 대화 기록과 방 폴더는 그대로 둔다"""
+    if (BASE / ".git").exists():
+        raise ValueError("이 PC는 깃허브에 올리는 PC라서 업데이트를 받지 않습니다")
+    if working:
+        raise ValueError("답변이 진행 중입니다. 끝난 뒤 업데이트해 주세요")
+    if update["busy"]:
+        raise ValueError("이미 업데이트하는 중입니다")
+    update["busy"] = True
+    try:
+        z = zipfile.ZipFile(io.BytesIO(fetch(f"https://codeload.github.com/{REPO}/zip/refs/heads/main", 120)))
+        files = {}
+        for info in z.infolist():
+            rel = info.filename.split("/", 1)[1] if "/" in info.filename else ""
+            if not rel or info.is_dir() or rel.split("/")[0] in KEEP_DIRS or ".." in rel.split("/"):
+                continue
+            files[rel] = z.read(info)
+        if "server.py" not in files or "index.html" not in files:
+            raise ValueError("받은 파일이 올바르지 않습니다")
+        for rel, data in files.items():
+            dst = BASE / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".new")
+            tmp.write_bytes(data)
+            os.replace(tmp, dst)
+    except Exception:
+        update["busy"] = False
+        raise
+    # 새 코드로 다시 켠다. 새 서버는 이 서버가 꺼져 자리가 빌 때까지 기다린다
+    subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), str(BASE / "server.py"), "--no-window", "--wait-port"],
+                     cwd=BASE, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    threading.Timer(0.5, shutdown).start()
+    return {"ok": True, "files": len(files)}
 
 
 def shutdown():
@@ -1702,7 +1888,7 @@ POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, 
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
          "/api/site/trust": api_site_trust, "/api/site/cancel": api_site_cancel,
-         "/api/muse-login": api_muse_login, "/api/quit": api_quit}
+         "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/quit": api_quit}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1742,6 +1928,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, api_state())
             if self.path.startswith("/api/search?"):
                 return self.reply(200, api_search(parse_qs(urlsplit(self.path).query).get("q", [""])[0]))
+            if self.path.startswith("/api/file/"):
+                rid, _, rel = self.path[len("/api/file/"):].partition("/")
+                data, ctype = room_file(rid, unquote(rel))
+                return self.reply(200, data, ctype)
             if self.path.startswith("/api/site/"):
                 return self.reply(200, api_site(self.path[len("/api/site/"):]))
             if self.path.startswith("/api/room/"):
@@ -1759,6 +1949,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local() or self.headers.get("X-AI-Chat") != "1":
             return self.reply(403, {"error": "접근 거부"})
+        if self.path.startswith("/api/attach?"):       # 파일은 JSON이 아니라 그대로 받는다
+            try:
+                q = parse_qs(urlsplit(self.path).query)
+                n = int(self.headers.get("Content-Length", 0))
+                if n > ATTACH_MAX:
+                    raise ValueError(f"파일 하나는 {ATTACH_MAX // 1024 // 1024}MB까지 넣을 수 있습니다")
+                return self.reply(200, api_attach(q.get("room", [""])[0], q.get("name", [""])[0], self.rfile.read(n)))
+            except ValueError as e:
+                return self.reply(400, {"error": str(e)})
         fn = POSTS.get(self.path)
         if not fn:
             return self.reply(404, {"error": "없는 주소"})
@@ -1850,6 +2049,9 @@ def open_window():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--login"]:      # api_login이 연 창
+        login_window(sys.argv[2], sys.argv[3], sys.argv[4] == "1")
+        sys.exit()
     if sys.argv[1:2] == ["--save-status"]:      # agy_plan이 안티그래비티에게 시키는 일
         Path(sys.argv[2]).write_bytes(sys.stdin.buffer.read())
         sys.exit()
@@ -1857,9 +2059,17 @@ if __name__ == "__main__":
         DATA.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(DATA / "log.txt", "a", encoding="utf-8", buffering=1)
     show = "--no-window" not in sys.argv
-    try:
-        srv = Server(("127.0.0.1", PORT), Handler)
-    except OSError:
+    end = time.time() + (30 if "--wait-port" in sys.argv else 0)    # 업데이트 뒤 다시 켤 때는 이전 서버가 꺼지길 기다린다
+    while True:
+        try:
+            srv = Server(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            if time.time() > end:
+                srv = None
+                break
+            time.sleep(0.5)
+    if srv is None:
         print("이미 실행 중입니다. 채팅 창만 다시 엽니다.")
         if show:
             open_window()
@@ -1867,6 +2077,7 @@ if __name__ == "__main__":
     startup()
     load_all_usage()
     threading.Thread(target=watch_idle, daemon=True).start()
+    threading.Thread(target=watch_update, daemon=True).start()
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "AI 통합채팅 시작")
     if show:
         threading.Thread(target=open_window, daemon=True).start()

@@ -25,6 +25,8 @@ textarea,input[type=text],input[type=search]{background:var(--soft);border:1px s
 .brand h1{flex:1}.brand{gap:6px}#slim{padding:7px 11px}
 .slim{--side:68px!important}.slim #side{padding:12px 4px}.slim .brand h1,.slim #side h2,.slim #side .t,.slim #q,.slim #quit,.slim #ver{display:none}.slim .brand{margin:0 0 8px;flex-direction:column}.slim .brand button{padding:6px 8px}.slim .go{justify-content:center}.slim .faces{flex-direction:column}
 #ver{text-align:center;font-size:12px;color:var(--sub);min-height:20px}
+#upd{margin:8px 4px 2px;padding:10px 12px;border-radius:12px;background:var(--claude);color:#fff;font-size:13.5px;line-height:1.35;animation:updpulse 2.4s ease-in-out infinite}#upd small{display:block;font-weight:500;opacity:.9;font-size:12px}#upd:disabled{animation:none}
+@keyframes updpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--claude) 25%,transparent)}}.slim #upd{display:none}
 #side h2{font-size:13px;font-weight:500;color:var(--sub);margin:16px 8px 6px}
 .go{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;padding:10px 8px;border-radius:14px;font-weight:400;font-size:15px}.go:hover{background:var(--soft);filter:none}.go.on{background:var(--line)}.go.on .plan,.go.on .g{background:var(--card)}
 .t{min-width:0;flex:1}.t b,.t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t small{color:var(--sub);font-size:13px;line-height:1.5}
@@ -105,6 +107,13 @@ main>footer{background:var(--card);padding:12px 26px 12px}main>footer>div{max-wi
 .mdl{background:none;border-radius:0 15px 15px 0;border-left:1px solid var(--line);padding:5px 12px 5px 10px;font-size:13px;font-weight:500;color:var(--sub);white-space:nowrap}.mdl:hover{color:var(--ink)}.mdl::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 7px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.mdl.alone{border:0;border-radius:15px;background:var(--soft)}.mdl b{color:var(--err);font-weight:600}
 dialog .chips{margin-top:2px}dialog .fine{margin:6px 0 0;font-size:13px;color:var(--sub);line-height:1.6}
 .box{display:flex;gap:10px;align-items:flex-end;background:var(--soft);border-radius:18px;padding:7px 7px 7px 10px}.box:focus-within{box-shadow:0 0 0 2px var(--ink)}
+.box #clip{padding:9px 10px;background:none;color:var(--sub);border-radius:12px;align-self:flex-end}.box #clip:hover{background:var(--card);color:var(--ink)}
+#tray{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}#tray .chip{position:relative;display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:12px;padding:6px 30px 6px 6px;font-size:13px;max-width:260px}
+#tray .chip img,.att img{display:block;object-fit:cover;border-radius:8px}#tray .chip img{width:44px;height:44px}#tray .chip .ic,.att .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:8px;background:var(--card);font-size:11px;font-weight:700;color:var(--sub);flex:none}
+#tray .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;flex-direction:column;min-width:0}#tray .chip small{color:var(--sub);font-size:11.5px}#tray .chip.up{opacity:.6}
+#tray .chip button{position:absolute;top:4px;right:4px;padding:0;width:22px;height:22px;border-radius:50%;background:var(--card);font-size:14px;line-height:1}
+.att{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;justify-content:flex-end}.att a{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;background:var(--card);border-radius:10px;padding:4px 10px 4px 4px;font-size:13px;max-width:240px}.att a.pic{padding:0;background:none}.att a.pic img{max-width:220px;max-height:170px}.att a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#drop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 35%,transparent);pointer-events:none}#drop>div{background:var(--card);border:3px dashed var(--agy);border-radius:22px;padding:34px 48px;font-size:20px;font-weight:700;text-align:center}#drop small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:6px}
 .box textarea{background:none;resize:none;padding:7px 6px;outline:none;max-height:220px;min-height:40px}.box button{border-radius:13px;padding:9px 20px;flex:none}
 #replying{display:flex;align-items:center;gap:6px;margin-bottom:6px}#replying .quote{flex:1;margin:0;max-width:none;background:var(--soft)}#replying button{flex:none}
 #hint{font-size:13px;color:var(--sub);margin-top:7px;min-height:21px}#note{font-size:13.5px;color:var(--err);overflow-wrap:anywhere;max-height:90px;overflow-y:auto}
@@ -112,6 +121,7 @@ dialog .chips{margin-top:2px}dialog .fine{margin:6px 0 0;font-size:13px;color:va
 /* 오른쪽: 방 정보 */
 #info{width:300px;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto}#info h3{font-size:13px;font-weight:500;color:var(--sub);margin:22px 0 6px}#info h3:first-child{margin-top:0}
 #info p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.mem{padding:12px 0 14px}.mem+.mem{border-top:1px solid var(--line)}.mem .head{display:flex;gap:10px;align-items:center}.mem small{color:var(--sub);font-size:13px;line-height:1.5}.mem small.live{color:var(--err);font-weight:700}.mem .role{display:block;margin:7px 0 2px}.mem .bare{padding:0}
+.acct{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:8px 10px 8px 12px;border-radius:12px;background:var(--soft);border-left:4px solid var(--c)}.acct span{flex:1;min-width:0;display:flex;flex-direction:column}.acct small{font-size:12px!important}.acct b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct button{background:var(--c);color:#fff;padding:6px 12px;font-size:13px;white-space:nowrap}
 .lim{margin-top:9px;font-size:13px}.lim div{display:flex;justify-content:space-between;gap:8px}
 details summary{cursor:pointer;font-size:13px;color:var(--sub);margin-top:8px}
 #info .x{position:sticky;top:0;float:right;z-index:1;width:34px;height:34px;padding:0;margin:-8px -6px 4px 8px;font-size:21px;font-weight:400;line-height:1}#info .x+h3{margin-top:0}
@@ -141,11 +151,11 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 @media(max-height:720px){.in3d main>footer{padding-top:8px;padding-bottom:6px}}
 @media(prefers-reduced-motion:reduce){.dots i{animation:none}.flash .bub,.flash .b{animation:none;box-shadow:0 0 0 4px var(--agy)}}
 </style></head><body>
-<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
-<main><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
+<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
+<main><div id="drop" hidden><div>여기에 놓으면 첨부됩니다<small>이미지, 문서 등 · 파일 하나 30MB까지</small></div></div><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
 <div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
 <footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div><div id="later" hidden></div>
-<div class="box"><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
+<div id="tray" hidden></div><div class="box"><button id="clip" title="이미지나 파일 넣기 (붙여넣기, 끌어다 놓기도 됩니다)" aria-label="이미지나 파일 넣기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button><input type="file" id="pickFile" multiple hidden><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
 <aside id="info" aria-label="방 정보"></aside>
 <dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
@@ -235,7 +245,7 @@ function drawRound(r){const u=r.ask,council=r.ans.some(m=>m.stage);let list=r.an
   const led=u?.lead;if(led){const n=room.messages.filter(m=>list[0]&&m.round===list[0].round&&ran(m)).length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
   const many=list.length>1&&!led,wide=many&&view==='cols'&&!tight(),to=[...new Set(r.ans.map(m=>ai(m.who).name))].join(', ');
   if(many)bar+=`<span class="sp"></span><span class="seg" role="group" aria-label="답변 보기 방식"><button data-view="list" aria-pressed="${!wide}">이어 보기</button><button data-view="cols" aria-pressed="${wide}">나란히</button></span>`;
-  return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div><div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}<div class="${wide?'cols':''}">${list.map(drawAns).join('')}</div></div></section>`}
+  return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div>${attOf(u)}<div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}<div class="${wide?'cols':''}">${list.map(drawAns).join('')}</div></div></section>`}
 function emptyText(dm){
   if(dm)return dm.ready?`<h3>${esc(dm.name)}와 1:1 대화</h3><p>${esc(dm.role)}</p>`:dm.needLogin?LOGIN:'<h3>설치가 필요합니다</h3><p>이 AI는 아직 이 PC에 설치되어 있지 않습니다.</p>';
   const ways=[['lead','클로드 팀장에게 맡기기','할 일만 적으면 클로드가 만들고 마무리까지 합니다. 코덱스는 실행이 꼭 필요할 때만 부릅니다. 프로그램이나 파일을 만들 때 좋습니다.'],['sequence','차례로 이어 가기','앞 사람의 답을 보고 다음 사람이 이어서 답합니다. 조사하고, 쓰고, 검수받을 때 좋습니다.'],['parallel','각자 답 받기','서로 보지 않고 동시에 답합니다. 여러 시안을 나란히 비교할 때 좋습니다.'],['council','회의로 결정하기','각자 의견을 내고 서로 검토한 뒤 결론 하나로 모읍니다. 중요한 결정에 좋습니다.']];
@@ -341,17 +351,19 @@ function drawInfo(){
   $('#pending').hidden=!n||!!w.running||!!r.busy;$('#pending span').textContent=`고친 파일 ${n}개가 아직 홈페이지에 올라가지 않았습니다`;
   $('#info').hidden=!infoOpen;$('#toggle').setAttribute('aria-expanded',infoOpen);if(!infoOpen)return;
   const state=m=>{const x=room.messages.filter(y=>y.who===m.id&&LIVE.includes(y.status)),on=x.find(y=>y.status==='running');
-    return on?`<small class="live">답변 작성 중 <span data-since="${on.started}"></span></small>`:x.length?'<small class="live">차례를 기다리는 중</small>':m.ready?`<small title="${esc(m.usage?.account||'')}">${esc(m.usage?.account||'')}</small>`:`<small>${m.needLogin?'로그인 필요':'설치 필요'}</small>`};
+    return on?`<small class="live">답변 작성 중 <span data-since="${on.started}"></span></small>`:x.length?'<small class="live">차례를 기다리는 중</small>':m.ready?(m.tracked?'':`<small title="${esc(m.usage?.account||'')}">${esc(m.usage?.account||'')}</small>`):`<small>${m.needLogin?'로그인 필요':'설치 필요'}</small>`};
   const at=Math.max(0,...mates().map(m=>m.usage?.at||0));
   put($('#info'),'<button class="x" id="shut" title="닫기" aria-label="방 정보 닫기">×</button>'+(dm?'':`<h3>방의 목적</h3><p>${r.goal?esc(r.goal):'아직 정하지 않았습니다. 적어 두면 AI가 매번 참고합니다.'}</p>`)+`<h3>${dm?'요금제와 남은 사용량':'참가자와 남은 사용량'}</h3>`+
-    mates().map(m=>`<div class="mem"><div class="head">${av(m.id,m.name[0])}<span class="t"><b>${esc(m.name)}</b>${state(m)}</span>${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</div>${usage(m)}<small class="role">${esc(m.role)}${m.modelLabel?`<br>모델: ${esc(m.modelLabel)}`:''}</small>${m.modelLabel?`<button class="bare" data-model="${m.id}">모델${m.id==='agy'?'과 권한':''} 바꾸기</button> `:''}<button class="bare" data-set="${m.id}">역할 바꾸기</button></div>`).join('')+
+    mates().map(m=>`<div class="mem"><div class="head">${av(m.id,m.name[0])}<span class="t"><b>${esc(m.name)}</b>${state(m)}</span>${planOf(m)?`<span class="plan">${esc(planOf(m))}</span>`:''}</div>${m.tracked?`<div class="acct" style="--c:var(--${m.id})"><span><small>로그인한 계정</small><b>${esc(m.usage?.account||(m.usage?.at||m.usage?.failed?'확인하지 못함':'확인 중…'))}</b></span><button data-login="${m.id}" ${m.loggingIn?'disabled':''}>${m.loggingIn?'로그인 창 열림':m.usage?.account?'계정 전환':'로그인'}</button></div>`:''}${usage(m)}<small class="role">${esc(m.role)}${m.modelLabel?`<br>모델: ${esc(m.modelLabel)}`:''}</small>${m.modelLabel?`<button class="bare" data-model="${m.id}">모델${m.id==='agy'?'과 권한':''} 바꾸기</button> `:''}<button class="bare" data-set="${m.id}">역할 바꾸기</button></div>`).join('')+
     `<div class="acts">${at?`<small style="color:var(--sub);font-size:12.5px">사용량 확인 시각: ${clock(at)}</small>`:''}<button id="usage">사용량 새로고침</button>${dm?'':`<button id="edit">방 설정 바꾸기</button><button id="pin">${r.pinned?'고정 풀기':'목록 맨 위에 고정'}</button>`}<button id="del">${dm?'대화 비우기':'방 삭제'}</button></div>`);tick()}
 
+let firstVer='';
 async function refresh(){
   const s=await api('/api/state');if(!s.rooms.some(r=>r.id===cur))cur=s.rooms.find(r=>r.kind==='group').id;
   const id=cur,r=await api('/api/room/'+id);if(id!==cur)return;
-  S=s;room=r;$('#ver').textContent='버전 '+s.version;keep.room=cur;if(reply&&!r.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage()}
-async function openRoom(id){if(id!==cur){texts[cur]=$('#text').value;$('#text').value=texts[id]||'';reply=once=null;cur=id}note();await refresh();$('#text').focus()}
+  if(firstVer&&s.version!==firstVer)return location.reload();firstVer=s.version;
+  S=s;room=r;$('#ver').textContent='버전 '+s.version;const u=$('#upd');u.hidden=!s.update;if(s.update&&!u.disabled)u.innerHTML=`새 버전 ${esc(s.update)} 업데이트<small>누르면 받아서 다시 시작합니다</small>`;keep.room=cur;if(reply&&!r.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage()}
+async function openRoom(id){if(id!==cur){texts[cur]=$('#text').value;$('#text').value=texts[id]||'';reply=once=null;cur=id;drawTray()}note();await refresh();$('#text').focus()}
 
 // ---------- 홈페이지 (FTP) ----------
 let site=null,siteRoom='',siteForm=false,siteTimer=0,siteMsg='';
@@ -442,8 +454,31 @@ async function modelForm(m){
   if(m.id==='agy'&&cmd!==had)await api('/api/commands',{room:rid,on:cmd});
   note();await refresh()}
 
-const send=run(async()=>{const t=$('#text');if(!t.value.trim()||!room||$('#send').disabled)return;$('#send').disabled=true;
-  try{await api('/api/send',{room:cur,text:t.value,targets:who(),order:mode(),work,reply_to:reply});t.value='';reply=once=null;note();await refresh();$('#log').scrollTop=1e9}finally{$('#send').disabled=false}});
+// ---------- 첨부 ----------
+const atts={},fileUrl=(rid,p)=>`/api/file/${rid}/${p.split('/').map(encodeURIComponent).join('/')}`;
+const ext=n=>(n.match(/\.([^.]+)$/)?.[1]||'파일').slice(0,4).toUpperCase(),fsize=b=>b<1024*1024?Math.max(1,Math.round(b/1024))+'KB':(b/1024/1024).toFixed(1)+'MB';
+function attOf(u){if(!u.attach?.length)return '';return `<div class="att">${u.attach.map(p=>{const n=p.split('/').pop(),url=fileUrl(cur,p);
+  return /\.(png|jpe?g|gif|webp|bmp)$/i.test(n)?`<a class="pic" href="${url}" target="_blank" title="${esc(n)}"><img src="${url}" alt="${esc(n)}" loading="lazy"></a>`:`<a href="${url}" target="_blank" title="${esc(n)} 열기"><i class="ic">${esc(ext(n))}</i><span>${esc(n)}</span></a>`}).join('')}</div>`}
+function drawTray(){const l=atts[cur]||[],tr=$('#tray');tr.hidden=!l.length;
+  tr.innerHTML=l.map((x,i)=>`<div class="chip ${x.path?'':'up'}">${x.image&&x.path?`<img src="${fileUrl(cur,x.path)}" alt="">`:`<i class="ic">${esc(ext(x.name))}</i>`}<span>${esc(x.name)}<small>${x.path?fsize(x.size):'올리는 중…'}</small></span>${x.path?`<button data-unatt="${i}" title="빼기" aria-label="${esc(x.name)} 빼기">×</button>`:''}</div>`).join('')}
+async function addFiles(files){const rid=cur,l=atts[rid]=atts[rid]||[];
+  for(const f of files){if(l.length>=20){note('파일은 한 번에 20개까지 넣을 수 있습니다');break}
+    if(f.size>30*1024*1024){note(`${f.name}: 파일 하나는 30MB까지 넣을 수 있습니다`);continue}
+    let name=f.name;if(!name||/^image\.(png|jpe?g|gif|webp)$/i.test(name)){const t=new Date();name=`붙여넣은 그림 ${t.getHours()}시${t.getMinutes()}분${t.getSeconds()}초.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`}
+    const x={name,size:f.size,image:f.type.startsWith('image/')};l.push(x);if(rid===cur)drawTray();
+    try{const r=await fetch(`/api/attach?room=${rid}&name=${encodeURIComponent(name)}`,{method:'POST',headers:{'X-AI-Chat':'1'},body:f}),d=await r.json();if(!r.ok)throw Error(d.error);Object.assign(x,d)}
+    catch(e){l.splice(l.indexOf(x),1);note(`${name}: ${e.message||'올리지 못했습니다'}`)}if(rid===cur)drawTray()}}
+$('#clip').onclick=()=>$('#pickFile').click();$('#pickFile').onchange=e=>{addFiles([...e.target.files]);e.target.value='';$('#text').focus()};
+$('#text').addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]];if(f.length){e.preventDefault();addFiles(f)}});
+let dragN=0;const isFile=e=>[...e.dataTransfer?.types||[]].includes('Files');
+addEventListener('dragenter',e=>{if(!isFile(e))return;e.preventDefault();dragN++;$('#drop').hidden=false});
+addEventListener('dragover',e=>{if(isFile(e))e.preventDefault()});
+addEventListener('dragleave',e=>{if(!isFile(e))return;if(--dragN<=0){dragN=0;$('#drop').hidden=true}});
+addEventListener('drop',e=>{if(!isFile(e))return;e.preventDefault();dragN=0;$('#drop').hidden=true;if(!sd.open)addFiles([...e.dataTransfer.files])});
+
+const send=run(async()=>{const t=$('#text'),l=atts[cur]||[];if((!t.value.trim()&&!l.length)||!room||$('#send').disabled)return;
+  if(l.some(x=>!x.path))return note('파일을 올리는 중입니다. 잠시 뒤 보내 주세요');$('#send').disabled=true;
+  try{await api('/api/send',{room:cur,text:t.value,targets:who(),order:mode(),work,reply_to:reply,attach:l.map(x=>x.path)});t.value='';atts[cur]=[];drawTray();reply=once=null;note();await refresh();$('#log').scrollTop=1e9}finally{$('#send').disabled=false}});
 $('#send').onclick=send;$('#stop').onclick=run(async()=>{await api('/api/stop',{room:cur});await refresh()});
 $('#text').oninput=drawCall;$('#text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 $('#folder').onclick=run(async()=>{await api('/api/folder',{room:cur});await refresh()});
@@ -477,6 +512,10 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(b.id==='work'){if(work||await ask('작업 모드를 켤까요?','클로드, 코덱스, 안티그래비티가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고칩니다. 코덱스와, 명령 실행을 허용한 안티그래비티는 프로그램도 실행합니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업하며, 방마다 최근 10개를 data\\backup 폴더에 보관합니다.','켜기'))work=!work;drawCall()}
   else if(b.id==='museLogin'){b.disabled=true;b.textContent='로그인 준비 중…';try{const r=await api('/api/muse-login',{});
     await ask('뮤즈 로그인','브라우저에서 메타 계정으로 로그인하고, 아래 코드가 같은지 확인한 뒤 승인해 주세요.<pre class="req">'+esc(r.text).replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)+'</pre>승인하면 잠시 뒤 자동으로 연결됩니다.')}finally{b.disabled=false;b.textContent='뮤즈 로그인'}}
+  else if(b.id==='upd'){if(await ask(`새 버전 ${esc(S.update)}로 업데이트할까요?`,'깃허브에서 새 버전을 받아 바꾸고 프로그램을 다시 시작합니다. 대화 기록과 방 폴더는 그대로 남습니다. 몇 초 걸립니다.','업데이트')){b.disabled=true;b.innerHTML='업데이트 중…<small>잠시 뒤 새 화면으로 바뀝니다</small>';try{await api('/api/update',{})}catch(e){b.disabled=false;throw e}}}
+  else if(d.unatt!==undefined){(atts[cur]||[]).splice(+d.unatt,1);drawTray();$('#text').focus()}
+  else if(d.login){const m=ai(d.login),sw=!!m.usage?.account;
+    if(await ask(sw?`${m.name} 계정 전환`:`${m.name} 로그인`,(sw?`지금 계정(<b>${esc(m.usage.account)}</b>)에서 로그아웃한 뒤 다른 계정으로 로그인합니다.<br><br>`:'')+'검은 창이 열리고 브라우저에서 로그인 화면이 뜹니다. 쓸 계정으로 로그인한 뒤 검은 창을 닫으면 여기에 새 계정이 표시됩니다.'+(sw?`<br><br>이 PC에서 ${esc(m.name)}를 쓰는 다른 프로그램(VS Code 등)도 함께 새 계정으로 바뀝니다.`:''),sw?'전환':'로그인')){await api('/api/login',{ai:d.login,switch:sw});await refresh()}}
   else if(d.copy){const m=room.messages.find(x=>x.id===d.copy);await navigator.clipboard.writeText(m.status==='manual'?m.request:m.text);b.textContent='복사됨'}
   else if(d.pickle){await navigator.clipboard.writeText(room.messages.find(x=>x.id===d.pickle).request);b.textContent='복사됨. 피클에 붙여넣으세요';await api('/api/pickle',{})}
   else if(d.manual){await api('/api/manual',{room:cur,id:d.manual,text:document.querySelector(`[data-paste="${d.manual}"]`).value});note();await refresh()}
