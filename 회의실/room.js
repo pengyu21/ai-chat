@@ -10,7 +10,14 @@ const SPOT = {
   shelf: { x: -5.1, z: -3.4, face: PI },      // 책장: 자료를 조사할 때
   board: { x: -2.9, z: -3.9, face: .4 },      // 칠판: 회의 결론을 낼 때
 };
-const TABLE = { x: 2.5, z: 1.25, top: .8 };   // 타원 탁자의 반지름과 높이
+const TABLE = { x: 2.5, z: 1.25, top: .8 };
+// 침실: 회의실 오른쪽. 사용량이 0%가 된 AI가 다시 찰 때까지 잔다
+const BEDS = [8.55, 10, 11.45].map(x => ({ x })), DOOR = [{ x: 6.9, z: -1.7 }, { x: 8.2, z: -1.7 }], BED_VIEW = { yaw: -.3, tilt: .36, far: 10.5, x: 9.8, y: 1.6, z: -2.8 };
+const wakeText = t => {
+  if (!t) return '다시 차는 시각 모름';
+  const s = Math.max(0, t - Date.now() / 1000), h = Math.floor(s / 3600), m = Math.ceil(s % 3600 / 60);
+  return s < 60 ? '곧 일어남' : `${h ? h + '시간 ' : ''}${m}분 뒤 일어남`;
+};   // 타원 탁자의 반지름과 높이
 const HIT = [[4, -4.1, 1.15], [6.3, -4.3, .8], [-5.1, -4.5, 1], [-6.2, 2.6, .5], [6.3, 3.2, .45]]; // 부딪히는 가구 (x, z, 반지름)
 
 // ---------- 모양 만들기 ----------
@@ -281,7 +288,8 @@ function build(scene, night) {
   // 칠판
   const note = paint(1400, 590);
   mesh(rbox(5, 2.15, .1, .05), metal, 0, 2.75, -4.93, scene);
-  mesh(new T.PlaneGeometry(4.8, 1.97), glow(night ? '#d5dde8' : '#fff', { map: note }), 0, 2.75, -4.87, scene);
+  const board = mesh(new T.PlaneGeometry(4.8, 1.97), glow(night ? '#d5dde8' : '#fff', { map: note }), 0, 2.75, -4.87, scene);
+  board.userData.board = true;
   mesh(rbox(4.2, .06, .16, .02), '#c7ced6', 0, 1.64, -4.84, scene);
   ['#d2453a', '#2d6be4', '#2f9e60'].forEach((c, i) => { mesh(pill(.025, .16), c, -1.2 + i * .3, 1.69, -4.82, scene).rotation.z = PI / 2; });
   // 탁자
@@ -341,6 +349,39 @@ function build(scene, night) {
       l.scale.set(.55, 1.6, .28); l.rotation.set(Math.sin(a) * .7, -a, -Math.cos(a) * .6);
     }
   }
+  // 침실 (오른쪽 옆방)
+  const rug = night ? '#3d4766' : '#c9d4ea', soft = night ? '#55607e' : '#dfe6f3';
+  mesh(rbox(5.2, .4, 5.8, .1), night ? '#3a3f55' : '#b9c3d8', 10.1, -.21, -2.2, scene);
+  mesh(rbox(4.9, .02, 5.5, .01), rug, 10.1, .01, -2.2, scene).castShadow = false;
+  mesh(rbox(5.4, 4.2, .25, .06), night ? '#46506b' : '#dde3f0', 10.1, 2.1, -5.1, scene);
+  mesh(rbox(.25, 4.2, 5.8, .06), night ? '#46506b' : '#dde3f0', 12.7, 2.1, -2.2, scene);
+  mesh(rbox(.22, 4.2, 2.6, .05), wall, 7.62, 2.1, -3.8, scene);         // 회의실과 사이 벽. 가운데가 문
+  mesh(rbox(.22, 4.2, 1.6, .05), wall, 7.62, 2.1, -.1, scene);
+  mesh(rbox(.22, 1, 1.4, .05), wall, 7.62, 3.7, -1.7, scene);
+  mesh(rbox(.26, .1, 1.4, .02), trim, 7.62, 3.2, -1.7, scene);
+  const moon = paint(256, 256, (g, w, h) => {
+    const a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, '#0d1836'); a.addColorStop(1, '#2c3a70'); g.fillStyle = a; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; for (let i = 0; i < 30; i++) g.fillRect(i * 71 % w, i * 37 % h, 2, 2);
+    g.fillStyle = '#fff4cf'; g.beginPath(); g.arc(160, 90, 42, 0, 7); g.fill(); g.fillStyle = '#2a3866'; g.beginPath(); g.arc(178, 78, 38, 0, 7); g.fill();
+  });
+  mesh(rbox(1.9, 1.5, .1, .04), trim, 10.1, 2.95, -4.95, scene);
+  mesh(new T.PlaneGeometry(1.7, 1.3), glow('#fff', { map: moon }), 10.1, 2.95, -4.89, scene);
+  const sign = paint(512, 120, (g, w, h) => {
+    g.fillStyle = night ? '#2b3350' : '#ffffff'; g.beginPath(); g.roundRect(0, 0, w, h, 26); g.fill();
+    g.fillStyle = night ? '#e8ecf8' : '#2b3350'; g.font = '800 50px Pretendard,"Malgun Gothic",sans-serif'; g.textAlign = 'center'; g.fillText('💤 충전실', w / 2, 64);
+    g.font = '500 26px Pretendard,"Malgun Gothic",sans-serif'; g.fillStyle = night ? '#a9b3cc' : '#6a7490'; g.fillText('사용량이 다시 차면 일어나요', w / 2, 100);
+  });
+  mesh(new T.PlaneGeometry(1.9, .45), glow('#fff', { map: sign, transparent: true }), 10.1, 4.0, -4.95, scene);
+  const beds = BEDS.map(({ x }, i) => {
+    mesh(rbox(1.22, .34, 2.3, .06), night ? '#7a5a40' : '#b9895c', x, .2, -3.85, scene);
+    mesh(rbox(1.22, 1.05, .12, .05), night ? '#7a5a40' : '#b9895c', x, .62, -4.98, scene);
+    mesh(rbox(1.1, .2, 2.16, .08), '#f6f7fb', x, .46, -3.85, scene);
+    mesh(rbox(.72, .14, .38, .07), '#ffffff', x, .62, -4.55, scene);
+    const blanket = mesh(rbox(1.16, .14, 1.4, .07), ['#7fa3e0', '#e79b8a', '#8fc7a2'][i], x, .6, -3.45, scene);
+    return { blanket };
+  });
+  for (const x of [7.85, 12.3]) { mesh(rbox(.5, .55, .45, .04), oak, x, .28, -4.7, scene); mesh(tube(.12, .16, .3), '#f3e3c0', x, .72, -4.7, scene); }
+  const lamp = new T.PointLight('#ffcf8a', night ? 18 : 8, 7, 1.6); lamp.position.set(10.1, 3, -2.4); scene.add(lamp);
   // 빛. 어두운 화면 설정이면 밤이 된다
   scene.add(new T.HemisphereLight(night ? '#93a9d8' : '#ffffff', night ? '#4a3b34' : '#d8b48c', night ? 1.35 : 2.3));
   if (night) for (const x of [-1.8, 1.8]) { const l = new T.PointLight('#ffce8a', 26, 11, 1.7); l.position.set(x, 3.6, .4); scene.add(l); }
@@ -348,11 +389,11 @@ function build(scene, night) {
   sun.position.set(-5, 10, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9.5, right: 9.5, top: 8, bottom: -8, far: 28 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 5; scene.add(sun);
-  return { note, code, screens, leds };
+  return { note, code, screens, leds, beds };
 }
 
 // ---------- 무대 ----------
-export function create(el, { pick }) {
+export function create(el, { pick, board }) {
   const gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   gl.shadowMap.enabled = true; gl.toneMapping = T.ACESFilmicToneMapping;
   const cv = gl.domElement, tags = document.createElement('div');
@@ -361,7 +402,7 @@ export function create(el, { pick }) {
   tags.className = 'tags'; el.prepend(cv, tags);
   const cam = new T.PerspectiveCamera(34, 1, .1, 80), HOME = { yaw: 0, tilt: .48, zoom: 1 }, view = { ...HOME }, aim = V(0, 1.2, -.9), ray = new T.Raycaster(), keys = new Set();
   const FIT = { x: -3.2, z: 3.3 }, WIDE = 350;     // 꾸밀 때 모델이 서는 곳, 꾸미기 창의 폭
-  let model = null, sitting = null, scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
+  let bedView = false, model = null, sitting = null, scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
 
   function world() {
     scene?.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.shadow?.dispose(); });
@@ -395,8 +436,9 @@ export function create(el, { pick }) {
   }
   function go(p, place) {
     if (p.place === place) return;
-    const seat = seats[p.id], end = place === 'seat' ? { x: seat.x, z: seat.z, face: seat.face } : SPOT[place];
-    p.path = p.place === 'seat' ? [{ ...seat.out }] : [];
+    const seat = seats[p.id], bx = BEDS[p.bed || 0].x, end = place === 'seat' ? { x: seat.x, z: seat.z, face: seat.face } : place === 'bed' ? { x: bx, z: -2.45, face: PI } : SPOT[place];
+    p.path = p.place === 'seat' ? [{ ...seat.out }] : p.place === 'bed' ? [{ x: BEDS[p.inBed || 0].x, z: -2.45 }, ...[...DOOR].reverse()] : [];
+    if (place === 'bed') { p.path.push(...DOOR); p.inBed = p.bed || 0; }
     if (place === 'seat') p.path.push({ ...seat.out });
     p.path.push({ ...end }); p.place = place;
     if (CALM.matches) settle(p);
@@ -478,15 +520,18 @@ export function create(el, { pick }) {
     data = d;
     const key = JSON.stringify([d.room, d.members.map(m => [m.id, m.color])]), fresh = key !== sig;
     if (fresh) { if (model) dress(null); arrange(d.members, d.me); sig = key; }
+    let nb = 0;
+    for (const m of d.members) if (m.state === 'sleep') m.bed = Math.min(BEDS.length - 1, nb++);      // 자는 순서대로 침대를 준다
     for (const m of [...d.members, d.me]) {
       const p = people[m.id], u = ui[m.id], me = m.id === 'me', live = m.state === 'running';
-      if (!me) { go(p, live ? m.place : 'seat'); if (fresh) settle(p); }
+      if (!me) { p.bed = m.bed || 0; go(p, live ? m.place : m.state === 'sleep' ? 'bed' : 'seat'); if (fresh) settle(p); }
+      p.wake = m.wake;
       if (m.say?.id !== p.said && (m.state === 'idle' || fresh)) {     // 새 답이 나오면 일어나서 말한다
         if (!fresh && m.say) p.talk = Math.min(9, 2.5 + m.say.text.length / 45);
         p.said = m.say?.id;
       }
       p.state = m.state; p.picked = m.picked;
-      const st = live ? m.doing : { queued: '차례 기다리는 중', error: '답변 못함' }[m.state] || '', h = st ? '<i></i><b></b><small></small>' : '<i></i><b></b>';
+      const st = live ? m.doing : m.state === 'sleep' ? '💤 ' + wakeText(m.wake) : { queued: '차례 기다리는 중', error: '답변 못함' }[m.state] || '', h = st ? '<i></i><b></b><small></small>' : '<i></i><b></b>';
       if (u.h !== h) u.name.innerHTML = u.h = h;
       u.name.children[1].textContent = m.name; if (st) u.name.children[2].textContent = st;
       u.name.classList.toggle('live', live); u.name.classList.toggle('bad', m.state === 'error');
@@ -497,14 +542,18 @@ export function create(el, { pick }) {
       if (u.b !== b) u.say.innerHTML = u.b = b;
       if (!live && m.say) u.say.firstChild.textContent = m.say.text;
       u.say.dataset.jump = live ? m.live : m.say?.id || '';
+      if (m.state === 'sleep') { u.say.hidden = false; u.say.classList.add('zz'); u.say.firstChild.textContent = 'Zzz… 사용량이 다시 차면 일어날게요'; u.say.dataset.jump = ''; }
+      else u.say.classList.remove('zz');
     }
     const b = JSON.stringify(d.board);
     if (set.b !== b) { set.b = b; drawBoard(d.board); }
   }
   function drawBoard(b) {
+    if (b.dash) return drawDash(b.dash);
     set.note.redraw((g, w, h) => {
       const f = 'Pretendard,"Malgun Gothic",sans-serif';
       g.fillStyle = '#fbfcfa'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#9aa6b4'; g.font = `600 30px ${f}`; g.textAlign = 'right'; g.fillText('누르면 대시보드 📊', w - 40, h - 30); g.textAlign = 'left';
       g.fillStyle = '#17202b'; g.font = `800 92px ${f}`; wrap(g, b.title, 70, 140, w - 140, 100, 1);
       g.fillStyle = '#ffd21f'; g.fillRect(70, 170, 420, 12);
       g.fillStyle = '#4c5a6b'; g.font = `500 52px ${f}`; wrap(g, b.text, 70, b.steps ? 420 : 265, w - 140, 70, b.steps ? 2 : 4);
@@ -517,6 +566,58 @@ export function create(el, { pick }) {
         g.fillStyle = now ? '#ffe352' : '#3b4856'; g.fillText(`${i + 1}. ${t}`, x + s / 2, 293);
       });
       g.textAlign = 'left';
+    });
+  }
+
+  // 칠판에 그리는 대시보드: 제목, 카드 4개, 첫 그래프(없으면 첫 목록)
+  function drawDash(d) {
+    set.note.redraw((g, w, h) => {
+      const f = 'Pretendard,"Malgun Gothic",sans-serif', P = 56, tone = { good: '#2f9e60', warn: '#e0a100', bad: '#c2321f' };
+      g.fillStyle = '#fbfcfa'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#17202b'; g.font = `800 64px ${f}`; wrap(g, '📊 ' + d.title, P, 84, w - 2 * P - 260, 70, 1);
+      g.fillStyle = '#9aa6b4'; g.font = `600 28px ${f}`; g.textAlign = 'right'; g.fillText('누르면 크게 보기', w - P, 78); g.textAlign = 'left';
+      let y = 108;
+      if (d.summary) { g.fillStyle = '#4c5a6b'; g.font = `500 32px ${f}`; wrap(g, d.summary, P, y + 34, w - 2 * P, 40, 1); y += 52; }
+      const cards = d.cards || [];
+      if (cards.length) {
+        const n = cards.length, cw = (w - 2 * P - 20 * (n - 1)) / n, ch = 150;
+        cards.forEach((c, i) => {
+          const x = P + i * (cw + 20);
+          g.fillStyle = '#eef2f6'; g.beginPath(); g.roundRect(x, y, cw, ch, 22); g.fill();
+          g.fillStyle = tone[c.tone] || '#c5ced8'; g.beginPath(); g.roundRect(x, y, 10, ch, [22, 0, 0, 22]); g.fill();
+          g.fillStyle = '#5b6776'; g.font = `600 28px ${f}`; wrap(g, c.label, x + 30, y + 44, cw - 44, 30, 1);
+          g.fillStyle = '#17202b'; g.font = `800 ${n > 3 ? 50 : 58}px ${f}`; wrap(g, c.value, x + 30, y + 108, cw - 44, 50, 1);
+          if (c.progress != null) { g.fillStyle = '#d5dce4'; g.fillRect(x + 30, y + 126, cw - 60, 9); g.fillStyle = '#2d6be4'; g.fillRect(x + 30, y + 126, (cw - 60) * c.progress / 100, 9); }
+        });
+        y += ch + 22;
+      }
+      const top = y, bottom = h - 34;
+      if (d.chart && bottom - top > 90) {
+        const it = d.chart.items, lo = Math.min(0, ...it.map(i => i.value)), hi = Math.max(0, ...it.map(i => i.value)), span = hi - lo || 1;
+        const cy = top + 34, base = bottom - 34, Y = v => cy + (hi - v) / span * (base - cy), band = (w - 2 * P) / it.length, bw = Math.min(90, band - 14);
+        g.fillStyle = '#17202b'; g.font = `700 30px ${f}`; g.fillText(d.chart.title + (d.chart.unit ? ` (${d.chart.unit})` : ''), P, top + 22);
+        g.strokeStyle = '#8a96a5'; g.lineWidth = 2; g.beginPath(); g.moveTo(P, Y(0)); g.lineTo(w - P, Y(0)); g.stroke();
+        g.textAlign = 'center';
+        if (d.chart.type === 'line') {
+          g.strokeStyle = '#2d6be4'; g.lineWidth = 6; g.beginPath(); it.forEach((i, k) => g[k ? 'lineTo' : 'moveTo'](P + band * (k + .5), Y(i.value))); g.stroke();
+          it.forEach((i, k) => { g.fillStyle = '#2d6be4'; g.beginPath(); g.arc(P + band * (k + .5), Y(i.value), 9, 0, 7); g.fill(); });
+        } else it.forEach((i, k) => {
+          const x = P + band * k + (band - bw) / 2, y0 = Y(Math.max(0, i.value)), bh = Math.max(2, Math.abs(Y(i.value) - Y(0)));
+          g.fillStyle = '#2d6be4'; g.beginPath(); g.roundRect(x, y0, bw, bh, 8); g.fill();
+          if (it.length <= 8) { g.fillStyle = '#17202b'; g.font = `700 24px ${f}`; g.fillText((+i.value.toFixed(1)).toLocaleString('ko-KR'), x + bw / 2, y0 - 8); }
+        });
+        g.fillStyle = '#5b6776'; g.font = `500 ${it.length > 8 ? 20 : 24}px ${f}`;
+        it.forEach((i, k) => g.fillText(i.name.slice(0, it.length > 8 ? 5 : 9), P + band * (k + .5), bottom));
+        g.textAlign = 'left';
+      } else if (d.list && bottom - top > 60) {
+        g.fillStyle = '#17202b'; g.font = `700 30px ${f}`; g.fillText(d.list.title || '', P, top + 22);
+        g.font = `500 30px ${f}`;
+        d.list.items.forEach((i, k) => {
+          const x = P + (k % 2) * (w - 2 * P) / 2, yy = top + 66 + Math.floor(k / 2) * 44;
+          if (yy > bottom) return;
+          g.fillStyle = i.done ? '#8a96a5' : '#17202b'; wrap(g, (i.done === true ? '✅ ' : i.done === false ? '⬜ ' : '• ') + i.text, x, yy, (w - 2 * P) / 2 - 20, 40, 1);
+        });
+      }
     });
   }
 
@@ -554,8 +655,21 @@ export function create(el, { pick }) {
     p.face = turn(p.face, Math.atan2(nx - pos.x, nz - pos.z), 10, dt); pos.x = nx; pos.z = nz;
     return true;
   }
+  function lie(p, dt, t) {      // 침대에 누워 잔다. 이불이 덮이고 숨 쉬듯 들썩인다
+    const b = BEDS[p.inBed || 0], seat = seats[p.id];
+    seat.chair.position.set(seat.x - Math.sin(seat.face) * .5, 0, seat.z - Math.cos(seat.face) * .5); seat.chair.rotation.y = seat.face;
+    p.root.position.set(b.x, .8, -3.15); p.root.rotation.set(-PI / 2, 0, 0); p.sit = 0; p.hip.position.y = .52; p.talk = 0;
+    p.legL.rotation.set(0, 0, 0); p.legR.rotation.set(0, 0, 0);
+    p.armL.rotation.set(0, 0, .12); p.armR.rotation.set(0, 0, -.12);
+    p.head.rotation.set(0, Math.sin(t * .2) * .15, 0); p.body.scale.y = 1 + Math.sin(t * 1.3) * .025; p.body.rotation.x = 0;
+    p.eyes.scale.y = .1; p.mouth.scale.y = .18 + Math.max(0, Math.sin(t * 1.3)) * .12;
+    p.ring.material.opacity = ease(p.ring.material.opacity, 0, 8, dt);
+  }
   function pose(p, dt, speaker) {
     const still = CALM.matches, walking = move(p, dt), t = still ? 0 : clock + p.phase, working = p.state === 'running' && !walking;
+    p.lying = p.place === 'bed' && !walking && !p.path.length;
+    if (p.lying) return lie(p, dt, t);
+    if (p.root.rotation.x) { p.root.rotation.x = 0; p.root.rotation.z = 0; p.root.position.y = 0; }
     if (p.talk > 0) p.talk -= dt;
     const talking = p.talk > 0 && !walking, seated = !walking && p.place === 'seat' && !(talking && p.id !== 'me');
     p.sit = ease(p.sit, seated ? 1 : 0, 9, dt);
@@ -600,7 +714,7 @@ export function create(el, { pick }) {
   function label() {
     const placed = [], mid = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const list = Object.values(people).map(p => {
-      const u = ui[p.id], q = tmp.copy(p.root.position); q.y = 1.95; q.project(cam);
+      const u = ui[p.id], q = tmp.copy(p.root.position); q.y = p.lying ? 1.7 : 1.95; if (p.lying) q.z -= 1.1; q.project(cam);
       const o = { p, u, x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H, nw: u.name.offsetWidth, nh: u.name.offsetHeight, w: u.say.offsetWidth, h: u.say.offsetHeight };
       o.nx = mid(o.x - o.nw / 2, 6, W - o.nw - 6); o.ny = o.y - o.nh; placed.push([o.nx, o.ny, o.nw, o.nh]);
       return o;
@@ -624,7 +738,8 @@ export function create(el, { pick }) {
     }
   }
   function camera(dt) {
-    const want = { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 17 / cam.aspect) * view.zoom, x: aim.x, y: aim.y, z: aim.z };
+    const want = bedView ? { ...BED_VIEW, far: Math.max(BED_VIEW.far, 10 / cam.aspect) * view.zoom, yaw: BED_VIEW.yaw + (view.yaw - HOME.yaw) * .5 }
+      : { yaw: view.yaw, tilt: view.tilt, far: Math.max(12.4, 17 / cam.aspect) * view.zoom, x: aim.x, y: aim.y, z: aim.z };
     if (model) {        // 꾸미기 창에 가리지 않는 쪽 가운데에 모델을 크게 보여 준다
       const far = 4.7, w = Math.min(WIDE, W * .56);
       Object.assign(want, { yaw: 0, tilt: .13, far, x: FIT.x + w / W * Math.tan(cam.fov * PI / 360) * far * cam.aspect, y: .95, z: FIT.z });
@@ -653,6 +768,11 @@ export function create(el, { pick }) {
     if (!people.me.path.length) marker.material.opacity = Math.max(0, marker.material.opacity - dt * 2);
     const seated = people.me.place === 'seat', b = el.querySelector('#sit');
     if (b && seated !== sitting) { sitting = seated; b.textContent = seated ? '일어서기' : '앉기'; }
+    set.beds.forEach((b, i) => { const used = all.some(p => p.lying && (p.inBed || 0) === i); b.blanket.position.y = used ? .9 : .6; b.blanket.scale.y = used ? 1.6 : 1; });
+    if (clock - (set.tick || 0) > 1) {      // 자는 AI의 남은 시간을 1초마다 고친다
+      set.tick = clock;
+      for (const p of all) if (p.state === 'sleep') { const s = ui[p.id]?.name.children[2]; if (s) s.textContent = '💤 ' + wakeText(p.wake); }
+    }
     if (model) poseModel(dt);
     camera(dt); if (!model) label(); gl.render(scene, cam);
   }
@@ -672,7 +792,7 @@ export function create(el, { pick }) {
   let drag = null;
   cv.onpointerdown = e => { if (!e.button) { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, tilt: view.tilt, face: model?.face }; } };
   cv.onpointermove = e => {
-    if (!drag) { const id = !model && what(e)?.object.userData.who; cv.style.cursor = id && id !== 'me' ? 'pointer' : 'grab'; return; }
+    if (!drag) { const h = !model && what(e), id = h?.object.userData.who; cv.style.cursor = id && id !== 'me' || h?.object.userData.board ? 'pointer' : 'grab'; return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 5) drag.moved = true;
     if (model) { if (drag.face !== undefined) model.face = drag.face + dx * .012; return; }
@@ -682,6 +802,7 @@ export function create(el, { pick }) {
     const d = drag, h = d && !d.moved && !model && what(e), id = h && h.object.userData.who;
     drag = null;
     if (id && id !== 'me') pick(id);
+    else if (h?.object.userData.board) board?.();
     else if (h && !id && h.point.y < .6) walkTo(h.point.x, h.point.z);
   };
   cv.onpointercancel = () => { drag = null; };
@@ -695,7 +816,8 @@ export function create(el, { pick }) {
   return {
     update,
     show(v) { if (v === on) return; on = v; keys.clear(); if (v) { last = performance.now(); raf = requestAnimationFrame(frame); } else cancelAnimationFrame(raf); },
-    home() { Object.assign(view, HOME); }, sit, dress: () => dress('me'),
+    home() { Object.assign(view, HOME); bedView = false; }, sit, dress: () => dress('me'),
+    bed(v) { if (v === undefined) return bedView; bedView = v; Object.assign(view, HOME); view.now = view.now; },
     look: id => { const p = people[id]; return p && { place: p.place, x: p.root.position.x, z: p.root.position.z, walking: p.path.length > 0 }; },
   };
 }

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.10.3"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.11.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -573,6 +573,94 @@ def lead_order(text):
     return text[:m.start()].strip(), m[1] if task else "완료", task
 
 
+# ---------- 방마다 대시보드 ----------
+# AI는 파일 권한이 없어도 답 끝에 ```대시보드 블록(JSON)을 넣으면 된다. 프로그램이 꺼내 방에 저장하고 화면과 3D 칠판에 보여 준다
+DASH_RE = re.compile(r"\n?```[ \t]*(?:대시보드|dashboard)[ \t]*\r?\n(.*?)\r?\n?```[ \t]*", re.S | re.I)
+DASH_WORDS = re.compile(r"대시보드|칠판|dashboard|현황|지표|차트|그래프", re.I)
+DASH_NOTE = ("\n이 방에는 대시보드가 있다(화면 위 '대시보드' 버튼과 3D 회의실 칠판에 보인다). 사용자가 대시보드를 만들거나 고치거나 현황·숫자를 한눈에 정리해 달라고 할 때만 "
+             "답 맨 끝에 ```대시보드 로 시작하는 코드 블록 하나에 JSON을 넣는다. 파일을 고칠 권한이 없어도 된다. 프로그램이 이 블록을 꺼내 저장하니 권한이 없어 못 만든다고 하지 않는다. "
+             'JSON 형식: {"title":"제목","summary":"한두 문장 요약","cards":[{"label":"이름","value":"값(글자)","note":"짧은 설명","tone":"good|warn|bad","progress":0~100 숫자}],'
+             '"charts":[{"title":"제목","type":"bar 또는 line","unit":"단위","items":[{"name":"항목","value":숫자}]}],'
+             '"lists":[{"title":"제목","items":[{"text":"내용","done":true 또는 false,"note":"짧은 설명"}]}]}. '
+             "필요한 칸만 쓴다. 카드 8개, 차트 4개(항목 24개), 목록 4개(항목 12개)까지. tone, progress, note, done은 필요할 때만 쓴다. "
+             "숫자는 대화와 파일에서 확인한 것만 쓰고 지어내지 않는다. 블록 밖 본문에는 대시보드에 무엇을 담았는지 짧게 적는다.")
+
+
+def _txt(v, n):
+    return re.sub(r"\s+", " ", str(v if v is not None else "")).strip()[:n]
+
+
+def _num(v):
+    try:
+        f = float(str(v).replace(",", "").strip().rstrip("%"))
+        return f if f == f and abs(f) < 1e15 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def dash_clean(d):
+    """AI가 쓴 JSON을 화면이 믿고 그릴 수 있는 모양으로 줄인다. 쓸 내용이 없으면 ValueError"""
+    if not isinstance(d, dict):
+        raise ValueError("JSON 객체가 아닙니다")
+    rows = lambda k, n: [x for x in (d.get(k) or []) if isinstance(x, dict)][:n] if isinstance(d.get(k), list) else []
+    out = {"title": _txt(d.get("title"), 60) or "대시보드", "summary": _txt(d.get("summary"), 300)}
+    out["cards"] = [{"label": _txt(c.get("label"), 30), "value": _txt(c.get("value"), 24), "note": _txt(c.get("note"), 80),
+                     "tone": c.get("tone") if c.get("tone") in ("good", "warn", "bad") else "",
+                     **({"progress": max(0, min(100, round(_num(c["progress"]))))} if _num(c.get("progress")) is not None else {})}
+                    for c in rows("cards", 8) if _txt(c.get("label"), 30) or _txt(c.get("value"), 24)]
+    out["charts"] = []
+    for c in rows("charts", 4):
+        items = [{"name": _txt(i.get("name"), 24), "value": _num(i.get("value"))} for i in (c.get("items") or [])[:24] if isinstance(i, dict)]
+        items = [i for i in items if i["value"] is not None]
+        if items:
+            out["charts"].append({"title": _txt(c.get("title"), 50), "type": "line" if c.get("type") == "line" else "bar",
+                                  "unit": _txt(c.get("unit"), 10), "items": items})
+    out["lists"] = []
+    for l in rows("lists", 4):
+        items = [{"text": _txt(i.get("text"), 120), "note": _txt(i.get("note"), 80),
+                  **({"done": bool(i["done"])} if isinstance(i.get("done"), bool) else {})}
+                 for i in (l.get("items") or [])[:12] if isinstance(i, dict) and _txt(i.get("text"), 120)]
+        if items:
+            out["lists"].append({"title": _txt(l.get("title"), 50), "items": items})
+    if not (out["cards"] or out["charts"] or out["lists"] or out["summary"]):
+        raise ValueError("카드, 차트, 목록이 하나도 없습니다")
+    return out
+
+
+def pull_dash(text):
+    """(대시보드 블록을 뺀 글, 대시보드 또는 None, 오류 문구). 블록이 여러 개면 마지막 것을 쓴다"""
+    found = DASH_RE.findall(text or "")
+    if not found:
+        return text, None, ""
+    rest = DASH_RE.sub("\n", text).strip()
+    raw = found[-1].strip()
+    try:
+        return rest, dash_clean(json.loads(raw[raw.find("{"):raw.rfind("}") + 1] if "{" in raw else raw)), ""
+    except (ValueError, TypeError) as e:
+        return text, None, f"대시보드 형식이 맞지 않아 반영하지 못했습니다({e})."
+
+
+def dash_note(room, target):
+    """AI에게 주는 대시보드 안내. 지금 대시보드는 사용자가 대시보드 이야기를 할 때만 붙여 길이를 아낀다"""
+    if target.get("stage") in ("opinion", "review") or (target.get("lead") or {}).get("job") == "run":
+        return ""
+    ask = next((m for m in room["messages"] if m["id"] == target.get("round")), None)      # 이번 차례의 사용자 질문
+    d = room.get("dash")
+    if d and ask and DASH_WORDS.search(ask.get("text", "")):
+        now = json.dumps({k: d[k] for k in ("title", "summary", "cards", "charts", "lists") if k in d}, ensure_ascii=False)
+        return DASH_NOTE + "\n지금 대시보드(고칠 때는 이것을 바탕으로 전체를 다시 쓴다): " + clip(now, 3000)
+    return DASH_NOTE
+
+
+def api_dash(b):
+    """대시보드 지우기"""
+    with lock:
+        r = load_room(b.get("room"))
+        r.pop("dash", None)
+        save_room(r)
+    return {"ok": True}
+
+
 def make_prompt(room, ai_id, ai, upto, work=False):
     target = next((m for m in room["messages"] if m["id"] == upto), {})
     stage = target.get("stage")
@@ -603,6 +691,7 @@ def make_prompt(room, ai_id, ai, upto, work=False):
     place += (f"\n이 방의 작업 폴더 이름은 '{room['folder']}'이고 지금 현재 폴더가 그곳이다. "
               f"대화에 '{room['folder']}\\'로 시작하는 경로가 나오면 현재 폴더를 뜻한다.")
     place += site_note(room, ai_id)
+    place += dash_note(room, target)
     if room["kind"] == "group" and not target.get("lead") and stage != "final":
         place += "\n답의 맨 첫 줄은 '핵심: '으로 시작하는 한 문장(40자 안팎) 요약으로 쓰고, 다음 줄부터 본문을 쓴다. 이 줄은 화면에서 제목처럼 보인다."
     sent = last_attach(room, upto)
@@ -1155,6 +1244,15 @@ def run_ai(rid, mid, ai_id, work=False, after=None):
         if after and mid not in cancelled:
             text, more = after(status, text, extra.get("files") or [])
             extra.update(more)
+        if status == "done":
+            text, dash, bad = pull_dash(text)
+            if dash:
+                r = load_room(rid)
+                r["dash"] = {**dash, "by": ai_id, "time": time.time(), "mid": mid}
+                save_room(r)
+                extra["dash"] = True
+            elif bad:
+                text += "\n\n(" + bad + ")"
         cancelled.discard(mid)
         update_message(rid, mid, status=status, text=text, seconds=round(time.time() - t), **extra)
     if ai_id in USAGE:
@@ -2500,7 +2598,7 @@ def site_work(rid, folder, c, pw, job, token):
 
 
 POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, "/api/manual": api_manual, "/api/room/new": api_room_new,
-         "/api/room/edit": api_room_edit, "/api/usage": api_usage, "/api/pickle": api_pickle,
+         "/api/room/edit": api_room_edit, "/api/dash": api_dash, "/api/usage": api_usage, "/api/pickle": api_pickle,
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
          "/api/site/trust": api_site_trust, "/api/site/auto": api_site_auto, "/api/site/mirror": api_site_mirror, "/api/site/cancel": api_site_cancel,

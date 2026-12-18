@@ -170,15 +170,42 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 @media(max-width:820px){.in3d #mid{flex-direction:column}.in3d.notes #split{display:none}.in3d #mid>#log{flex:1.2;width:auto;min-height:0;border-left:0;border-top:1px solid var(--line)}body{grid-template-columns:var(--side,312px) minmax(0,1fr)}#slim,#grip{display:none}#log,footer,header{padding-left:14px;padding-right:14px}.ways{grid-template-columns:1fr}}
 @media(max-height:720px){.in3d main>footer{padding-top:8px;padding-bottom:6px}}
 @media(prefers-reduced-motion:reduce){.dots i{animation:none}.flash .bub,.flash .b{animation:none;box-shadow:0 0 0 4px var(--agy)}}
+
+/* 대시보드 */
+#dash{display:inline-flex;align-items:center;gap:6px}#dash[data-has]::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--agy)}
+#dashdlg{width:min(1080px,96vw);max-height:92vh;overflow:auto;padding:0;border:0;border-radius:22px;background:var(--soft);color:var(--ink)}
+#dashdlg::backdrop{background:#0b1623a6;backdrop-filter:blur(3px)}
+.dh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:18px 24px 14px;background:linear-gradient(135deg,#17202b,#263a52);color:#fff}
+.dh .t{flex:1;min-width:0}.dh b{display:block;font-size:22px;font-weight:800;letter-spacing:-.03em}.dh small{opacity:.75;font-size:12.5px}
+.dh button{background:#ffffff1f;color:#fff}.dh button.pri{background:var(--me);color:var(--meink)}.dh .x{background:none;font-size:24px;padding:2px 8px}
+.db{padding:20px 24px 26px;display:grid;gap:18px}
+.dsec{background:var(--card);border-radius:18px;padding:18px 20px;box-shadow:0 1px 3px #0b16230f}.dsec>h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:8px}.dsec>h3 small{font-weight:500;color:var(--sub);font-size:12.5px}
+.dsum{margin:0 0 14px;color:var(--sub);font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.kc{position:relative;background:var(--soft);border-radius:14px;padding:14px 16px 14px 18px;overflow:hidden}.kc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}
+.kc.good::before{background:#2f9e60}.kc.warn::before{background:#e0a100}.kc.bad::before{background:var(--err)}
+.kc .l{font-size:13px;color:var(--sub);font-weight:600}.kc .v{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.25;margin:2px 0}.kc .n{font-size:12.5px;color:var(--sub);line-height:1.45}
+.kc .tone{font-size:11.5px;font-weight:700;margin-left:6px}.kc.good .tone{color:#2f9e60}.kc.warn .tone{color:#b07d00}.kc.bad .tone{color:var(--err)}
+.kc .bar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.kc .bar i{display:block;height:100%;border-radius:3px;background:var(--agy)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.ch{background:var(--soft);border-radius:14px;padding:12px 14px 8px}.ch h4{margin:0 0 4px;font-size:14px}.ch h4 small{font-weight:500;color:var(--sub);margin-left:6px}
+.ch svg{width:100%;height:auto;display:block;overflow:visible}.ch svg text{fill:var(--sub);font:12px Pretendard,sans-serif}.ch svg .vl{fill:var(--ink);font-weight:700}
+.ch svg .hit:hover+.mk,.ch svg .hit:hover~.mk{opacity:.85}.ch svg rect.mk,.ch svg circle.mk{transition:opacity .15s}.ch svg g:hover .mk{opacity:.75}
+.ch details{font-size:12.5px;color:var(--sub);margin-top:4px}.ch table{border-collapse:collapse;margin-top:6px;width:100%}.ch td,.ch th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left}.ch td:last-child{text-align:right}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}.lst{background:var(--soft);border-radius:14px;padding:12px 16px}.lst h4{margin:0 0 6px;font-size:14px}
+.lst ul{list-style:none;margin:0;padding:0}.lst li{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}.lst li:first-child{border:0}.lst li i{font-style:normal;flex:none;width:20px}.lst li.ok span{color:var(--sub);text-decoration:line-through}.lst li small{display:block;color:var(--sub);font-size:12px;text-decoration:none}
+.dempty{text-align:center;padding:26px 10px;color:var(--sub)}.dempty b{display:block;font-size:17px;color:var(--ink);margin-bottom:4px}
+.dchip{display:inline-flex;align-items:center;gap:6px;margin-top:8px;background:color-mix(in srgb,var(--agy) 14%,var(--card));color:var(--ink);font-size:13px;padding:6px 12px;border-radius:999px}
+.zz{color:#7b8db0}
 </style></head><body>
 <nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button id="progs" title="각 AI 프로그램의 버전, 설치 위치, 기본 모델을 확인하고 직접 엽니다"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>AI 프로그램 확인</span></button><button class="bare" id="quit">채팅 프로그램 종료</button><div id="verRow"><button class="bare" id="ver" title="버전별로 바뀐 내용 보기"></button><button class="bare" id="checkUpd" hidden>업데이트 확인</button></div><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
-<main><div id="drop" hidden><div>여기에 놓으면 첨부됩니다<small>이미지, 문서 등 · 파일 하나 30MB까지</small></div></div><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
-<div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
+<main><div id="drop" hidden><div>여기에 놓으면 첨부됩니다<small>이미지, 문서 등 · 파일 하나 30MB까지</small></div></div><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="dash" title="이 방의 대시보드 보기">📊 대시보드</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
+<div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="bedroom" hidden>💤 침실 보기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
 <footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div><div id="later" hidden></div>
 <div id="tray" hidden></div><div class="box"><button id="clip" title="이미지나 파일 넣기 (붙여넣기, 끌어다 놓기도 됩니다)" aria-label="이미지나 파일 넣기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button><input type="file" id="pickFile" multiple hidden><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
 <aside id="info" aria-label="방 정보"></aside>
-<dialog id="verdlg" aria-labelledby="verTitle"><div class="ph"><b id="verTitle">버전 기록</b><button class="x" id="verClose" aria-label="닫기">×</button></div><div id="verBody"></div></dialog><dialog id="progdlg" aria-labelledby="progTitle"><div class="ph"><b id="progTitle">AI 프로그램 확인</b><button class="x" id="progClose" aria-label="닫기">×</button></div><div id="progBody"></div></dialog><dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
+<dialog id="dashdlg" aria-labelledby="dashTitle"><div class="dh"><div class="t"><b id="dashTitle">대시보드</b><small id="dashBy"></small></div><button class="pri" id="dashAsk">AI에게 만들어 달라고 하기</button><button id="dashClear" hidden>지우기</button><button class="x" id="dashClose" aria-label="닫기">×</button></div><div class="db" id="dashBody"></div></dialog><dialog id="verdlg" aria-labelledby="verTitle"><div class="ph"><b id="verTitle">버전 기록</b><button class="x" id="verClose" aria-label="닫기">×</button></div><div id="verBody"></div></dialog><dialog id="progdlg" aria-labelledby="progTitle"><div class="ph"><b id="progTitle">AI 프로그램 확인</b><button class="x" id="progClose" aria-label="닫기">×</button></div><div id="progBody"></div></dialog><dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
 <dialog id="sitedlg" aria-labelledby="siteName"><div class="sh"><div class="t"><b id="siteName">홈페이지</b><small id="siteAt"></small></div><button id="siteSet">접속 설정</button><button class="x" id="siteShut" title="닫기" aria-label="홈페이지 창 닫기">×</button></div><div id="siteBody"></div></dialog>
 <script>
 let in3d=localStorage.scene!=='0',notes=localStorage.notes==='1',stage=null;
@@ -268,7 +295,7 @@ function drawAns(m,compact){const a=ai(m.who);let txt=m.text||'',gist='';
   else if(m.status==='running')b=`<div class="prog" data-live="${m.id}"></div><div class="text wait"><span class="dots" role="img" aria-label="답변 작성 중"><i></i><i></i><i></i></span><span data-since="${m.started}"></span></div>`;
   else if(m.status==='error')b=`${m.partial?`<div class="text half">${md(m.partial)}</div>`:''}<div class="text err">${esc(m.text)}${m.partial?' 위는 멈추기 전까지 쓴 글입니다.':''}</div>`;
   else b=`${gist?`<div class="gist">${esc(gist)}</div>`:''}<div class="text">${md(txt)}</div>${fold?`<button class="more" data-open="${m.id}">전체 보기</button>`:''}`;
-  return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}${m.model?`<span class="used" title="이 답을 쓴 모델">${esc(m.model)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
+  return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}${m.model?`<span class="used" title="이 답을 쓴 모델">${esc(m.model)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.dash&&m.status==='done'?`<button class="dchip" data-dashopen>📊 대시보드를 만들었습니다. 눌러서 보기</button>`:''}${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
 function drawRound(r){const u=r.ask,council=r.ans.some(m=>m.stage);let list=r.ans,bar='';
   if(council){const now=Object.keys(STAGES).find(s=>r.ans.some(m=>m.stage===s&&LIVE.includes(m.status))),tab=tabs[u.id]||now||'final';list=r.ans.filter(m=>m.stage===tab);
     bar=`<b>회의</b><span class="seg" role="group" aria-label="회의 단계">${Object.entries(STAGES).map(([k,n],i)=>`<button data-tab="${k}" data-of="${u.id}" aria-pressed="${k===tab}">${i+1}. ${n}${k===now?' 중':''}</button>`).join('')}</span>`}
@@ -353,13 +380,17 @@ function drawStage(){
   if(!stage||!room)return;stage.show(in3d);if(!in3d)return;
   const r=info(),dm=room.kind==='dm',last=rounds().at(-1)||{ans:[]},A=last.ans,u=last.ask,w=dm?[]:leading()?['claude']:who(),say=m=>({id:m.id,text:flat(m.text).slice(0,160)});
   const members=mates().map(m=>{const mine=A.filter(x=>x.who===m.id),on=mine.find(x=>x.status==='running'),wait=mine.find(x=>x.status==='queued'),end=mine.findLast(x=>x.status==='done'||x.status==='error'),[place,text]=on?doing(on,u):[],step=on?.live?.steps.at(-1);
-    return {id:m.id,name:m.name,color:tint(m.id),can:m.ready&&!dm&&!leading(),picked:w.includes(m.id),state:on?'running':wait?'queued':end?.status==='error'?'error':'idle',place,doing:step?step.slice(0,40):text,since:on?.started,live:on?.id,say:end&&say(end)}});
+    const z=!on&&!wait&&sleepOf(m);
+    return {id:m.id,name:m.name,color:tint(m.id),can:m.ready&&!dm&&!leading(),picked:w.includes(m.id),state:on?'running':wait?'queued':z?'sleep':end?.status==='error'?'error':'idle',place,doing:step?step.slice(0,40):text,since:on?.started,live:on?.id,say:end&&say(end),...(z?{wake:z.wake}:{})}});
   const now=Object.keys(STAGES).findIndex(s=>A.some(m=>m.stage===s&&LIVE.includes(m.status))),meet=A.some(m=>m.stage),left=A.some(m=>LIVE.includes(m.status));
   stage.update({room:cur,members,me:{id:'me',name:'나',color:'#e0b400',state:'idle',say:u&&say(u)},
-    board:{title:dm?ai(r.ai).name+'와 1:1 대화':r.title,text:u?.lead?`팀장 모드, 실행 ${A.filter(ran).length}/${RUNS}번`+(left?'':'. 끝났습니다'):r.goal||(u?flat(u.text).slice(0,120):'무엇을 함께 해볼까요?'),...(meet?{steps:Object.values(STAGES),now:now<0?3:now}:{})}});tick()}
+    board:{title:dm?ai(r.ai).name+'와 1:1 대화':r.title,text:u?.lead?`팀장 모드, 실행 ${A.filter(ran).length}/${RUNS}번`+(left?'':'. 끝났습니다'):r.goal||(u?flat(u.text).slice(0,120):'무엇을 함께 해볼까요?'),...(meet?{steps:Object.values(STAGES),now:now<0?3:now}:room.dash?{dash:boardDash(room.dash)}:{})}});
+  const zz=members.filter(m=>m.state==='sleep');$('#bedroom').hidden=!zz.length;$('#bedroom').textContent=stage.bed?.()?'회의실 보기':`💤 침실 보기 (${zz.length})`;tick()}
+// 칠판에 들어갈 만큼만 줄인다
+const boardDash=d=>({title:d.title,summary:d.summary,cards:(d.cards||[]).slice(0,4),chart:d.charts?.[0]&&{...d.charts[0],items:d.charts[0].items.slice(0,12)},list:!d.charts?.length&&d.lists?.[0]?{...d.lists[0],items:d.lists[0].items.slice(0,6)}:null});
 async function openStage(){
   if(!in3d||stage)return;
-  try{const m=await import('/3d/room.js?v='+(S.version||''));stage||=m.create($('#stage'),{pick:id=>{const b=$(`#call [data-pick="${id}"]`);if(b&&!b.disabled)b.click()}});$('#loading').hidden=true;drawStage()}
+  try{const m=await import('/3d/room.js?v='+(S.version||''));stage||=m.create($('#stage'),{pick:id=>{const b=$(`#call [data-pick="${id}"]`);if(b&&!b.disabled)b.click()},board:openDash});$('#loading').hidden=true;drawStage()}
   catch(e){console.error(e);in3d=false;drawStage();note('3D 회의실을 열지 못해 채팅 화면으로 바꿨습니다. 프로그램을 껐다 켜도 같으면 이 PC의 그래픽이 3D 화면을 지원하지 않는 것입니다.')}}
 
 // ---------- 입력 ----------
@@ -419,7 +450,7 @@ async function refresh(){
   const s=await api('/api/state');if(!s.rooms.some(r=>r.id===cur))cur=s.rooms.find(r=>r.kind==='group').id;
   const id=cur,had=room?.id===id&&room.rev?room:null,r=await api('/api/room/'+id+(had?'?rev='+encodeURIComponent(had.rev):''));if(id!==cur)return;
   if(firstVer&&s.version!==firstVer)return location.reload();firstVer=s.version;
-  S=s;if(r.same){had.busy=r.busy;for(const m of had.messages){const v=r.live[m.id];if(v)m.live=v;else delete m.live}}else room=r;$('#ver').textContent='버전 '+s.version;$('#checkUpd').hidden=s.owner;const u=$('#upd');u.hidden=!s.update;if(s.update&&!u.disabled)u.innerHTML=`새 버전 ${esc(s.update)} 업데이트<small>누르면 받아서 다시 시작합니다</small>`;keep.room=cur;if(reply&&!room.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage()}
+  S=s;if(r.same){had.busy=r.busy;for(const m of had.messages){const v=r.live[m.id];if(v)m.live=v;else delete m.live}}else room=r;$('#ver').textContent='버전 '+s.version;$('#checkUpd').hidden=s.owner;const u=$('#upd');u.hidden=!s.update;if(s.update&&!u.disabled)u.innerHTML=`새 버전 ${esc(s.update)} 업데이트<small>누르면 받아서 다시 시작합니다</small>`;keep.room=cur;if(reply&&!room.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage();$('#dash').toggleAttribute('data-has',!!room.dash)}
 async function openRoom(id){if(id!==cur){texts[cur]=$('#text').value;$('#text').value=texts[id]||'';reply=once=null;cur=id;shown=PAGE;drawTray()}note();await refresh();$('#text').focus()}
 
 // ---------- 홈페이지 (FTP) ----------
@@ -535,6 +566,53 @@ async function openVer(){const g=$('#verdlg');$('#verBody').innerHTML='<p>불러
   if(d.admin){const a=parts(d.admin.split('## 버전별 변경')[1]||'');if(a.length)h+=`<details class="vsec"><summary>관리자 PC 전용 기능 기록 (이 PC에서만 보임)</summary>${a.map(one).join('')}</details>`}
   $('#verBody').innerHTML=h||'<p>기록이 없습니다.</p>'}
 $('#verdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
+// ---------- 방마다 대시보드: AI가 만든 것 + 방 활동 현황(자동) ----------
+const nf=v=>Math.abs(v)>=1e4?Math.round(v).toLocaleString('ko-KR'):(+v.toFixed(2)).toLocaleString('ko-KR');
+const TONE={good:'✔ 좋음',warn:'▲ 주의',bad:'✖ 문제'};
+// 계열 하나짜리 막대·선 그래프. 값은 마우스를 올리면 보이고, 표로도 볼 수 있다
+function chartSvg(c,color){const it=c.items,W=600,H=230,L=44,R=12,T=18,B=46,lo=Math.min(0,...it.map(i=>i.value)),hi=Math.max(0,...it.map(i=>i.value)),span=hi-lo||1;
+  const y=v=>T+(hi-v)/span*(H-T-B),band=(W-L-R)/it.length,few=it.length<=8,tilt=it.length>8,col=i=>i.color||color;
+  const ticks=[0,.5,1].map(k=>lo+span*k),grid=ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${nf(v)}</text>`).join('');
+  const name=(i,x)=>`<text x="${x}" y="${H-B+18}" text-anchor="${tilt?'end':'middle'}"${tilt?` transform="rotate(-35 ${x} ${H-B+18})"`:''}>${esc(i.name.slice(0,tilt?8:12))}</text>`;
+  let marks='';
+  if(c.type==='line'){const pts=it.map((i,k)=>[L+band*(k+.5),y(i.value)]);
+    marks=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`+it.map((i,k)=>`<g><rect class="hit" x="${pts[k][0]-band/2}" y="${T}" width="${band}" height="${H-T-B}" fill="transparent"><title>${esc(i.name)}: ${nf(i.value)}${esc(c.unit||'')}</title></rect><circle class="mk" cx="${pts[k][0]}" cy="${pts[k][1]}" r="4.5" fill="${color}" stroke="var(--soft)" stroke-width="2" pointer-events="none"/>${k===it.length-1?`<text class="vl" x="${pts[k][0]}" y="${pts[k][1]-10}" text-anchor="middle">${nf(i.value)}</text>`:''}</g>${name(i,pts[k][0])}`).join('')}
+  else{const bw=Math.max(4,Math.min(56,band-6));
+    marks=it.map((i,k)=>{const x=L+band*k+(band-bw)/2,y0=y(Math.max(0,i.value)),h=Math.max(1,Math.abs(y(i.value)-y(0)));
+      return `<g><rect class="hit" x="${L+band*k}" y="${T}" width="${band}" height="${H-T-B}" fill="transparent"><title>${esc(i.name)}: ${nf(i.value)}${esc(c.unit||'')}</title></rect><rect class="mk" x="${x}" y="${y0}" width="${bw}" height="${h}" rx="4" fill="${col(i)}" pointer-events="none"/>${few?`<text class="vl" x="${x+bw/2}" y="${i.value<0?y0+h+14:y0-6}" text-anchor="middle">${nf(i.value)}</text>`:''}</g>${name(i,x+bw/2)}`}).join('')}
+  const table=`<details><summary>표로 보기</summary><table><tr><th>항목</th><th>값</th></tr>${it.map(i=>`<tr><td>${esc(i.name)}</td><td>${nf(i.value)}${esc(c.unit||'')}</td></tr>`).join('')}</table></details>`;
+  return `<div class="ch"><h4>${esc(c.title||'')}${c.unit?`<small>단위: ${esc(c.unit)}</small>`:''}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title||'그래프')}">${grid}<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--sub)" stroke-width="1"/>${marks}</svg>${table}</div>`}
+function dashParts(d,color){
+  const cards=d.cards?.length?`<div class="cards">${d.cards.map(c=>`<div class="kc ${c.tone||''}"><div class="l">${esc(c.label)}${c.tone?`<span class="tone">${TONE[c.tone]}</span>`:''}</div><div class="v">${esc(c.value)}</div>${c.note?`<div class="n">${esc(c.note)}</div>`:''}${c.progress!=null?`<div class="bar" role="img" aria-label="${c.progress}%"><i style="width:${c.progress}%"></i></div>`:''}</div>`).join('')}</div>`:'';
+  const charts=d.charts?.length?`<div class="charts">${d.charts.map(c=>chartSvg(c,color)).join('')}</div>`:'';
+  const lists=d.lists?.length?`<div class="lists">${d.lists.map(l=>`<div class="lst"><h4>${esc(l.title||'')}</h4><ul>${l.items.map(i=>`<li class="${i.done?'ok':''}"><i aria-hidden="true">${i.done===true?'✅':i.done===false?'⬜':'•'}</i><span>${esc(i.text)}${i.note?`<small>${esc(i.note)}</small>`:''}</span></li>`).join('')}</ul></div>`).join('')}</div>`:'';
+  return [cards,charts,lists].filter(Boolean).join('<div style="height:12px"></div>')}
+// 방 활동 현황: 대화 기록에서 바로 센다
+function roomStats(){const M=room.messages,asks=M.filter(m=>m.who==='user'),ans=M.filter(m=>m.who!=='user'),ok=ans.filter(m=>m.status==='done'),bad=ans.filter(m=>m.status==='error');
+  const secs=ok.map(m=>m.seconds).filter(Boolean),avg=secs.length?Math.round(secs.reduce((a,b)=>a+b,0)/secs.length):0,files=ok.reduce((n,m)=>n+(m.work||m.files?.length?m.files?.length||0:0),0);
+  const first=M.find(m=>m.time)?.time,fmt=s=>s>=60?`${Math.floor(s/60)}분 ${s%60}초`:`${s}초`;
+  const cards=[{label:'질문',value:asks.length+'개',note:first?`${day(first)}부터`:''},{label:'받은 답',value:ok.length+'개',note:bad.length?`답하지 못함 ${bad.length}개`:'모두 답함',tone:bad.length?'warn':''},
+    {label:'평균 답변 시간',value:avg?fmt(avg):'-',note:'답이 완성되기까지'},{label:'바뀐 파일',value:files+'개',note:'작업 모드에서 고친 파일 수'}];
+  const who=[...new Set(ans.map(m=>m.who))].filter(k=>S.members.some(x=>x.id===k));
+  const byAi={title:'AI별 답한 수',type:'bar',unit:'개',items:who.map(k=>({name:ai(k).name,value:ok.filter(m=>m.who===k).length,color:`var(--${k})`}))};
+  const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-13+i);return d}),
+    perDay={title:'최근 14일 질문 수',type:'bar',unit:'개',items:days.map(d=>({name:`${d.getMonth()+1}/${d.getDate()}`,value:asks.filter(m=>{const t=new Date(m.time*1000);return t>=d&&t<new Date(+d+864e5)}).length}))};
+  const sleep=mates().filter(m=>sleepOf(m)),use=mates().filter(m=>m.tracked&&m.ready).map(m=>{const l=(m.usage?.limits||[]).filter(x=>x.main);return l.length?{label:m.name+' 사용량',value:Math.min(...l.map(x=>x.left))+'%',progress:Math.min(...l.map(x=>x.left)),tone:sleepOf(m)?'bad':Math.min(...l.map(x=>x.left))<LOW?'warn':'',note:sleepOf(m)?`💤 자는 중, ${left(sleepOf(m).wake)}`:'남은 양'}:null}).filter(Boolean);
+  return {cards:[...cards,...use],charts:[...(byAi.items.length?[byAi]:[]),perDay],sleep}}
+function openDash(){if(!room)return;const g=$('#dashdlg'),d=room.dash,r=info();
+  $('#dashTitle').textContent=(d?.title||'대시보드')+' · '+(room.kind==='dm'?ai(r.ai).name+'와 1:1':r.title);
+  $('#dashBy').textContent=d?`${ai(d.by)?.name||d.by}가 ${day(d.time)} ${clock(d.time)}에 만듦 · 대화로 "대시보드 고쳐 줘"라고 하면 바뀝니다`:'아직 AI가 만든 대시보드가 없습니다';
+  $('#dashClear').hidden=!d;$('#dashAsk').textContent=d?'AI에게 고쳐 달라고 하기':'AI에게 만들어 달라고 하기';
+  const st=roomStats();
+  $('#dashBody').innerHTML=(d?`<section class="dsec"><h3>📊 ${esc(d.title)}<small>AI가 만든 대시보드</small></h3>${d.summary?`<p class="dsum">${esc(d.summary)}</p>`:''}${dashParts(d,'var(--agy)')}${d.mid?`<button class="bare" data-jump="${d.mid}" data-dashgo>만든 답 보기</button>`:''}</section>`
+    :`<section class="dsec dempty"><b>이 방의 대시보드를 만들어 볼까요?</b>위의 노란 버튼을 누르면 입력창에 요청이 들어갑니다. 보내면 AI가 대화와 작업 폴더의 자료로 중요한 숫자, 진행 상황, 할 일을 정리해 여기와 3D 회의실 칠판에 띄웁니다.<br>파일 권한이 없는 방에서도 만들 수 있습니다.</section>`)
+    +`<section class="dsec"><h3>🧭 방 활동 현황<small>대화 기록에서 자동으로 셉니다</small></h3>${dashParts(st,'#5b6b80')}</section>`;
+  if(!g.open)g.showModal()}
+$('#dashdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
+// 사용량이 0%가 된 AI: 다시 찰 때까지 침실에서 잔다
+function sleepOf(m){if(!m?.tracked||!m.ready)return null;const now=Date.now()/1000,z=(m.usage?.limits||[]).filter(x=>x.main&&x.left<=0&&!(x.resets&&x.resets<now));
+  return z.length?{wake:z.some(x=>!x.resets)?0:Math.max(...z.map(x=>x.resets))}:null}
+function left(t){if(!t)return '다시 차는 시각 모름';const s=Math.max(0,t-Date.now()/1000),h=Math.floor(s/3600),mi=Math.ceil(s%3600/60);return s<60?'곧 깸':`${h?h+'시간 ':''}${mi}분 뒤 깸`}
 
 // ---------- 첨부 ----------
 const atts={},fileUrl=(rid,p)=>`/api/file/${rid}/${p.split('/').map(encodeURIComponent).join('/')}`;
@@ -570,12 +648,13 @@ let timer;$('#q').oninput=()=>{clearTimeout(timer);timer=setTimeout(run(async()=
 document.addEventListener('click',run(async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,t=$('#text');
   if(d.room){await openRoom(d.room);if(d.hit)jump(d.hit)}
   else if(d.pick){const p=picked();pick(p.includes(d.pick)?p.length>1?p.filter(k=>k!==d.pick):p:[...p,d.pick]);drawCall();t.focus()}
-  else if(d.jump)jump(d.jump);
+  else if(d.jump){if(d.dashgo!==undefined)$('#dashdlg').close();jump(d.jump)}
   else if(b.id==='older'){shown+=PAGE;drawLog()}
   else if(d.scene){in3d=d.scene==='1';keep.scene=d.scene;lastKey='';drawLog();drawStage();await openStage();if(!in3d)$('#log').scrollTop=1e9}
   else if(b.id==='site'||b.id==='pendingOpen')await openSite();
   else if(b.id==='notes')showNotes(!notes);
   else if(b.id==='home')stage?.home();
+  else if(b.id==='bedroom'){stage?.bed(!stage.bed());drawStage()}
   else if(b.id==='sit')stage?.sit();
   else if(b.id==='dress')stage?.dress();
   else if(d.order==='lead'){if(order==='lead'||await ask('팀장 모드를 켤까요?','클로드가 <b>이 방의 폴더</b>의 파일을 실제로 만들고 고치며, 필요하면 코덱스나 명령 실행을 허용한 안티그래비티가 프로그램을 실행합니다. 클로드의 사용량이 부족하면 안티그래비티가 이어받습니다. 중간에 허락을 묻지 않지만 언제든 중지할 수 있습니다.<br><br>보낼 때마다 이 폴더를 자동으로 백업합니다.','켜기'))order='lead';drawCall();t.focus()}
@@ -603,6 +682,10 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(b.id==='progs')await openProgs();
   else if(b.id==='progClose')$('#progdlg').close();
   else if(b.id==='ver')await openVer();
+  else if(b.id==='dash'||d.dashopen!==undefined)openDash();
+  else if(b.id==='dashClose')$('#dashdlg').close();
+  else if(b.id==='dashAsk'){$('#dashdlg').close();t.value=(t.value?t.value+'\n':'')+(room.dash?'대시보드를 지금 상황에 맞게 고쳐 줘. ':'이 방 대시보드를 만들어 줘. ')+'지금까지 대화와 작업 폴더의 자료로 중요한 숫자, 진행 상황, 할 일을 한눈에 정리해 줘.';t.focus();t.dispatchEvent(new Event('input'))}
+  else if(b.id==='dashClear'){if(await ask('대시보드를 지울까요?','AI가 만든 대시보드만 지웁니다. 방 활동 현황과 대화는 그대로 남습니다.','지우기')){await api('/api/dash',{room:cur});await refresh();openDash()}}
   else if(b.id==='verClose')$('#verdlg').close();
   else if(d.prog){b.disabled=true;try{await api('/api/program',{ai:d.pa,action:d.prog,room:cur});if(d.prog==='update')setTimeout(()=>$('#progdlg').open&&openProgs(),20000)}finally{setTimeout(()=>b.disabled=false,1500)}}
   else if(d.unatt!==undefined){(atts[cur]||[]).splice(+d.unatt,1);drawTray();$('#text').focus()}
