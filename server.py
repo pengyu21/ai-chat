@@ -8,11 +8,23 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.6.2"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.4"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
-DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
+OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
+
+
+def documents():
+    import ctypes
+    buf = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf)     # 5: 내 문서
+    return Path(buf.value or Path.home() / "Documents")
+
+
+# 팀원 PC는 대화 기록과 방 폴더를 '문서\AI통합채팅'에 둔다. 프로그램을 다른 폴더에 다시 풀어도 기록이 그대로 이어진다
+KEEP = BASE if OWNER else documents() / "AI통합채팅"
+DATA = Path(os.environ.get("AICHAT_DATA", KEEP / "data"))
 ROOMS = DATA / "rooms"
-WORK = Path(os.environ.get("AICHAT_WORK", BASE / "작업실"))   # 이 안에 방마다 폴더를 하나씩 만든다. AI는 자기 방의 폴더만 쓴다
+WORK = Path(os.environ.get("AICHAT_WORK", KEEP / "작업실"))   # 이 안에 방마다 폴더를 하나씩 만든다. AI는 자기 방의 폴더만 쓴다
 FONT = BASE / "글꼴" / "PretendardVariable.woff2"
 ICON = BASE / "아이콘" / "icon.png"
 STAGE = {"/3d/" + n: BASE / "회의실" / n for n in ("room.js", "three.module.js", "three.core.js")}   # 3D 회의실
@@ -38,7 +50,6 @@ PLAN_EVERY = 30 * 60            # 안티그래비티 요금제 이름을 다시 
 ATTACH = "첨부"                 # 채팅에 넣은 파일을 담는 방 폴더 안의 폴더. AI는 여기서 열어 본다
 ATTACH_MAX = 30 * 1024 * 1024   # 파일 하나의 최대 크기
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 REPO = "pengyu21/ai-chat"       # 다른 PC는 여기서 새 버전을 받는다. 이 PC처럼 .git 폴더가 있으면 받지 않는다
 UPDATE_EVERY = 60 * 60          # 새 버전을 다시 확인하는 간격(초)
 KEEP_DIRS = {"data", "작업실", "이전버전"}   # 업데이트할 때 건드리지 않는 개인 폴더
@@ -199,9 +210,66 @@ def busy(r):
     return r["id"] in working or any(m["status"] in ("running", "queued") for m in r["messages"])
 
 
-def startup():
+def old_installs():
+    """예전에 프로그램 폴더 안에 기록을 두던 버전들. 압축을 여러 곳에 풀었을 수 있어 흔한 위치를 찾아본다"""
+    roots = {BASE.parent, documents(), HOME}
+    for name in ("Desktop", "Downloads", "Documents", "OneDrive"):
+        roots.add(HOME / name)
+    for d in HOME.glob("OneDrive*/*"):
+        roots.add(d)
+    found = set()
+    for root in roots:
+        for depth in ("data/rooms", "*/data/rooms", "*/*/data/rooms", "*/*/*/data/rooms"):
+            try:
+                for d in root.glob(depth):
+                    base = d.parent.parent
+                    if (base / "server.py").exists() and base.resolve() != KEEP.resolve():
+                        found.add(base.resolve())
+            except OSError:
+                pass
+    return sorted(found)
+
+
+def gather_old():
+    """처음 켤 때 예전 폴더들의 대화와 방 폴더를 새 자리로 복사한다. 원래 것은 지우지 않는다.
+    같은 방이 여러 곳에 있으면 대화가 더 많은 쪽을 쓴다"""
+    best, folders = {}, {}
+    for base in old_installs():
+        for f in (base / "data" / "rooms").glob("*.json"):
+            try:
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not r.get("messages") and not r["id"].startswith("dm-"):    # 설치할 때 저절로 생긴 빈 단체방
+                continue
+            key = (len(r.get("messages") or []), r.get("updated", 0))
+            if r["id"] not in best or key > best[r["id"]][0]:
+                best[r["id"]] = (key, r)
+                if r.get("folder"):
+                    folders[r["folder"]] = base / "작업실" / r["folder"]
+    if not best:
+        return
     ROOMS.mkdir(parents=True, exist_ok=True)
-    WORK.mkdir(exist_ok=True)
+    for _, r in best.values():
+        write_json(ROOMS / f"{r['id']}.json", r)
+    for name, src in folders.items():
+        dst = WORK / name
+        if src.is_dir() and not dst.exists():
+            try:
+                shutil.copytree(src, dst)
+            except OSError as e:
+                print("방 폴더를 옮기지 못했습니다", name, repr(e)[:200])
+    print(f"예전 폴더에서 대화방 {len(best)}개를 가져왔습니다: {', '.join(str(b) for b in old_installs())}")
+
+
+def startup():
+    if not OWNER and "AICHAT_DATA" not in os.environ and not ROOMS.exists():
+        try:
+            gather_old()
+        except Exception as e:      # 못 가져와도 새로 시작은 할 수 있다
+            print("예전 대화를 가져오지 못했습니다", repr(e)[:300])
+    ROOMS.mkdir(parents=True, exist_ok=True)
+    WORK.mkdir(parents=True, exist_ok=True)
     for k, v in DEFAULT_AI.items():
         if not room_path("dm-" + k).exists():
             new_room(v["name"], "dm", k, "dm-" + k)
@@ -1591,6 +1659,26 @@ def api_update(_):
     return {"ok": True, "files": len(files)}
 
 
+def take_over():
+    """다른 버전이 켜져 있으면 끄게 한다. 창을 닫아도 서버가 남아 있어 새 버전을 켜도 옛 화면이 뜨는 것을 막는다"""
+    base = f"http://127.0.0.1:{PORT}"
+    try:
+        with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+            running = json.loads(r.read()).get("version", "")
+    except Exception:
+        return False
+    if running == VERSION:
+        return False
+    print(f"켜져 있던 {running or '이전'} 버전을 끄고 {VERSION} 버전으로 켭니다.")
+    try:
+        req = urllib.request.Request(base + "/api/quit", data=b"{}", headers={"X-AI-Chat": "1", "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5).close()
+        return True
+    except Exception as e:
+        print("이전 버전을 끄지 못했습니다:", repr(e)[:200])
+        return False
+
+
 def shutdown():
     with lock:
         running = list(procs.values())
@@ -2063,11 +2151,16 @@ if __name__ == "__main__":
         sys.stdout = sys.stderr = open(DATA / "log.txt", "a", encoding="utf-8", buffering=1)
     show = "--no-window" not in sys.argv
     end = time.time() + (30 if "--wait-port" in sys.argv else 0)    # 업데이트 뒤 다시 켤 때는 이전 서버가 꺼지길 기다린다
+    asked = False
     while True:
         try:
             srv = Server(("127.0.0.1", PORT), Handler)
             break
         except OSError:
+            if not asked:
+                asked = True
+                if take_over():     # 다른 버전이 켜져 있었다
+                    end = max(end, time.time() + 20)
             if time.time() > end:
                 srv = None
                 break
