@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.10.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.10.2"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -2056,7 +2056,9 @@ def site_note(room, ai_id=""):
                if c.get("auto") else
                "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다."))
     if ai_id in ("claude", "agy"):
-        text += (" 실제 홈페이지가 잘 열리는지는 site_check 도구로 점검한다(경로 예: 첫화면, nose/deviated.php). 상태 코드, 제목, PHP 오류 문구를 알려 준다. "
+        text += (" 실제 홈페이지가 잘 열리는지는 site_check 도구로 점검한다. PC는 '첫화면', 'nose/deviated.php'처럼, 모바일(m 주소)은 '모바일:첫화면'이나 "
+                 "서버 파일 경로 'mobile/…'로 적는다. 상태 코드, 제목, 전화 링크 수, 메뉴 유무, PHP 오류 문구를 알려 주고, screenshot을 켜면 화면을 그려 그림으로 보여 준다. "
+                 "버튼을 실제로 눌러 보지는 못하니 그 부분은 사용자에게 휴대폰으로 확인을 부탁한다. "
                  "올리기 전에는 서버에 고치기 전 내용이 있으니, 고친 페이지의 점검은 올린 뒤에 한다. 점검을 코덱스에게 부탁하지 않는다.")
     if c.get("check"):
         k = c["check"]
@@ -2405,8 +2407,9 @@ def auto_put(rid):
 
 
 def page_paths(files):
-    """올린 파일로 점검할 경로. 첫 화면은 늘 보고, 공통 파일(include, header 등)은 첫 화면 점검으로 갈음한다"""
-    out = ["첫화면"]
+    """올린 파일로 점검할 경로. PC와 모바일(m 주소) 첫 화면은 늘 보고, 공통 파일(include, header 등)은 첫 화면 점검으로 갈음한다.
+    서버의 mobile 폴더 파일은 site_check가 m 주소로 바꿔 휴대폰인 척 접속한다"""
+    out = ["첫화면", "모바일:첫화면"]
     for f in files or []:
         low = f.lower()
         if low.endswith((".php", ".html", ".htm")) and not re.search(r"(^|/)(_|inc/|include|pc-include|common/|lib/|config|header|footer)", low):
@@ -2418,14 +2421,14 @@ def site_probe(paths):
     """{경로: 결과}. site_check.py로 실제 홈페이지를 읽기만 한다"""
     try:
         import site_check
-        text, _bad = site_check.check(paths)
+        text, _bad, _pics = site_check.check(paths)
     except Exception as e:
         print("홈페이지 점검 실패", repr(e)[:200])
         return {}
     out = {}
     for line in text.split("\n"):
         p, sep, res = line.partition(": ")
-        if sep and p.startswith("/"):
+        if sep and "/" in p and not line.startswith(" "):
             out[p] = res
     return out
 
