@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.7.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.8.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1175,6 +1175,10 @@ def start(rid, fn, *args):
                 send_later(rid)
             except Exception:       # 보관함에 되돌려 두었으니 화면에서 다시 보낼 수 있다
                 pass
+            try:
+                auto_put(rid)
+            except Exception as e:
+                print("자동 올리기 실패", repr(e)[:300])
     working.add(rid)
     threading.Thread(target=job, daemon=True).start()
 
@@ -2001,7 +2005,10 @@ def site_note(room):
     text = (f"\n이 방은 사용자의 홈페이지와 연결돼 있다. '{site_ftp.EDIT}' 폴더가 서버에서 받은 코드의 사본이다. 고칠 때는 이 폴더의 파일만 필요한 부분만 직접 고친다. "
             f"'{site_ftp.ORIG}' 폴더는 비교용이니 절대 고치지 않는다. 파일 안의 charset 표시는 바꾸지 않고, 서버에 없는 새 폴더는 만들지 않는다. "
             f"보안 때문에 받지 않은 파일은 '{site_ftp.SKIPPED}'에 있다. "
-            "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다.")
+            + ("너는 서버에 접속할 수 없다. 이 방은 자동 올리기가 켜져 있어, 모든 답변이 정상적으로 끝나면 프로그램이 고친 파일을 실제 홈페이지에 올린다. "
+               "파일이 많거나 크게 줄었으면 올리지 않고 사용자에게 묻는다. 그러니 다 고친 상태로 답을 마치고, 네가 올렸다고 말하지 않는다."
+               if c.get("auto") else
+               "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다."))
     if c.get("log"):
         names = {"get": "내려받음", "put": "서버에 올림", "undo": "서버를 되돌림", "reset": "고친 내용을 버림"}
         text += " 최근 일: " + ", ".join(f"{time.strftime('%m-%d %H:%M', time.localtime(x['time']))} {names[x['action']]}"
@@ -2039,7 +2046,7 @@ def api_site(rid):
         if c:
             stamp = site_ftp.undo_stamp(long_path(SITES / rid))
             out.update({k: c[k] for k in ("host", "port", "user", "ssl", "base")}, log=c.get("log", [])[-6:][::-1],
-                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp),
+                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp), auto=bool(c.get("auto")),
                        got=(WORK / (r.get("folder") or "-") / site_ftp.ORIG).is_dir())
         else:
             _f, d = site_file(r)
@@ -2094,7 +2101,7 @@ def api_site_save(b):
         if not pw:
             raise ValueError("비밀번호를 입력해 주세요")
         c = {"host": host, "port": port, "user": user, "ssl": b.get("ssl") is not False, "base": site_base(b.get("base")),
-             "log": old.get("log", [])}
+             "log": old.get("log", []), "auto": bool(old.get("auto"))}
         site_pw.pop(rid, None)
         if b.get("remember") is False:
             site_pw[rid] = pw
@@ -2170,6 +2177,85 @@ def api_site_run(b):
     return {"ok": True}
 
 
+def site_log(rid, c, action, got):
+    with lock:
+        now = site_conf(rid) or c
+        now["log"] = (now.get("log", []) + [{"time": time.time(), "action": action, **{k: got[k] for k in ("files", "count") if k in got}}])[-20:]
+        site_save(rid, now)
+
+
+AUTO_MAX = 10       # 자동으로 올리는 파일 수의 한도. 넘으면 사용자에게 묻는다
+
+
+def api_site_auto(b):
+    with lock:
+        r = load_room(b.get("room"))
+        c = site_conf(r["id"])
+        if not c:
+            raise ValueError("먼저 홈페이지에 연결해 주세요")
+        c["auto"] = b.get("on") is True
+        site_save(r["id"], c)
+    return {"ok": True}
+
+
+def auto_put(rid):
+    """답변이 다 끝난 뒤, 안전해 보이면 고친 파일을 바로 올린다. 아니면 올릴 목록만 띄워 두고 사용자에게 묻는다.
+    올릴 때마다 서버의 이전 파일을 되돌리기 기록에 남기므로 '되돌리기'로 하나씩 되돌릴 수 있다"""
+    with lock:
+        try:
+            r = load_room(rid)
+        except ValueError:
+            return
+        c = site_conf(rid)
+        if not c or not c.get("auto") or busy(r) or site_running(rid) or r["kind"] != "group":
+            return
+        ask = next((m for m in reversed(r["messages"]) if m["who"] == "user" and not m.get("during")), None)
+        if not ask or ask.get("autoput"):
+            return
+        answers = [m for m in r["messages"] if m.get("round") == ask["id"]]
+        pw = site_pw.get(rid) or (site_ftp.unhide(c["pw"]) if c.get("pw") else "")
+        folder = room_dir(r)
+    if not site_waiting(r):
+        return
+
+    def tell(status, text, files=()):
+        update_message(rid, ask["id"], autoput={"status": status, "text": text, "files": list(files), "time": time.time()})
+
+    if not pw:
+        return tell("ask", "비밀번호를 저장하지 않아 자동으로 올리지 못했습니다. 홈페이지 버튼에서 올려 주세요.")
+    if not answers or any(m["status"] != "done" for m in answers):
+        return tell("ask", "답변이 정상적으로 끝나지 않아 자동으로 올리지 않았습니다. 반쯤 고친 파일이 있을 수 있으니 홈페이지 버튼에서 확인하고 올려 주세요.")
+    with lock:
+        if site_running(rid):
+            return
+        job = site_jobs[rid] = {"action": "put", "running": True, "ok": None, "text": "서버와 비교하는 중", "started": time.time()}
+    s = site_ftp.Site(c, pw, job)
+    end = {}
+    try:
+        plan = s.preview(folder)
+        items = plan["items"]
+        why = ([f"고친 파일이 {len(items)}개라" if len(items) > AUTO_MAX else ""]
+               + [f"{x['path']}이 절반 넘게 줄어" for x in items if x.get("shrunk")][:3])
+        why = [w for w in why if w]
+        if why:
+            end = {**plan, "action": "preview", "ok": True, "text": ""}
+            tell("ask", f"{', '.join(why)} 자동으로 올리지 않았습니다. 홈페이지 버튼에서 목록을 확인하고 올려 주세요.", [x["path"] for x in items])
+        elif items:
+            got = s.put(folder, long_path(SITES / rid), plan["token"])
+            site_log(rid, c, "put", got)
+            end = {**got, "ok": True, "text": ""}
+            tell("done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. 이상하면 홈페이지 버튼의 되돌리기를 누르세요.", got["files"])
+    except Exception as e:
+        print("자동 올리기 실패", repr(e)[:300])
+        end = {"ok": False, "text": str(e)[:300] or type(e).__name__}
+        tell("error", f"자동으로 올리지 못했습니다: {end['text']} 홈페이지 버튼에서 확인해 주세요.")
+    finally:
+        s.close()
+        with lock:
+            site_wait.pop(rid, None)
+            job.update(end, running=False)
+
+
 def site_work(rid, folder, c, pw, job, token):
     action, safe = job["action"], long_path(SITES / rid)
     s = site_ftp.Site(c, pw, job)
@@ -2182,10 +2268,7 @@ def site_work(rid, folder, c, pw, job, token):
                 "put": lambda: s.put(folder, safe, token), "undo_preview": lambda: s.undo_preview(safe),
                 "undo": lambda: s.undo(folder, safe, token)}[action]())
         if action in ("get", "put", "undo", "reset"):
-            with lock:
-                now = site_conf(rid) or c
-                now["log"] = (now.get("log", []) + [{"time": time.time(), "action": action, **{k: got[k] for k in ("files", "count") if k in got}}])[-20:]
-                site_save(rid, now)
+            site_log(rid, c, action, got)
         end = {**got, "ok": True, "text": ""}
     except site_ftp.BadCert as e:
         end = {"ok": False, "text": str(e), "cert": e.mark}
@@ -2205,7 +2288,7 @@ POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, 
          "/api/room/edit": api_room_edit, "/api/usage": api_usage, "/api/pickle": api_pickle,
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
-         "/api/site/trust": api_site_trust, "/api/site/cancel": api_site_cancel,
+         "/api/site/trust": api_site_trust, "/api/site/auto": api_site_auto, "/api/site/cancel": api_site_cancel,
          "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/check-update": api_check_update, "/api/summarize": api_summarize, "/api/program": api_program, "/api/quit": api_quit}
 
 
