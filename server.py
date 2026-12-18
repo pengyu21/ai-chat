@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.9.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.10.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -339,13 +339,27 @@ def model_label(ai, model, effort):
     return " ".join(x for x in (model_name(ai, model), EFFORT.get(effort, effort)) if x) if model else ""
 
 
-def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False, images=()):
+def site_tool():
+    """AI에게 붙이는 홈페이지 점검 도구(MCP). 명령 실행 권한 없이 점검 하나만 쓰게 한다"""
+    py = Path(sys.executable).with_name("python.exe")
+    return {"command": str(py if py.exists() else sys.executable), "args": [str(BASE / "site_check.py"), "--mcp"],
+            "env": {"AICHAT_DATA": str(DATA), "PYTHONIOENCODING": "utf-8"}}
+
+
+def site_check_ok(room):
+    """이 방에서 AI에게 홈페이지 점검 도구를 주는지. 코덱스는 유료 사용량이 적어 주지 않는다"""
+    return bool(OWNER and site_conf(room["id"]))
+
+
+def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False, images=(), check=False):
     """(명령, 표준입력). 평소에는 읽기 전용, 작업 모드에서는 이 방의 폴더 안에만 쓸 수 있다.
     commands: 안티그래비티의 명령 실행. 켜면 --sandbox가 있어도 폴더 밖까지 읽고 쓸 수 있어(시험으로 확인) 사용자가 방마다 직접 켠다"""
     m = ["--model", model] if model else []
     if ai == "claude":      # 개인 설정의 허용 목록(다른 폴더 읽기 등)은 불러오지 않는다
         tools = "Read,Glob,Grep,WebSearch" + (",Edit,Write" if work else "")
-        return [exe, "-p", "--tools", tools, "--allowedTools", "WebSearch", "--setting-sources", "project",
+        site = ["--mcp-config", json.dumps({"mcpServers": {"site": site_tool()}})] if check else []     # 명령 실행 없이 홈페이지 점검만
+        return [exe, "-p", "--tools", tools, "--allowedTools", "WebSearch" + (",mcp__site__site_check" if check else ""), *site,
+                "--setting-sources", "project",
                 "--permission-mode", "acceptEdits" if work else "default",
                 "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--include-partial-messages", *m,
                 *(["--effort", effort] if effort else [])], prompt
@@ -362,7 +376,8 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
                 "deny": ([] if commands else ["command(*)"]) + ([] if work else ["write_file(*)"])}
         m = ["--model", f"{model}-{effort}" if effort else model] if model else []
         return [exe, "--mode", "accept-edits" if work else "plan", "--sandbox", "--disable-slash-commands",
-                "--settings", json.dumps({"permissions": rule}), "--add-dir", str(folder), *m,
+                "--settings", json.dumps({"permissions": rule, **({"mcpServers": {"site": site_tool()}} if check else {})}),
+                "--add-dir", str(folder), *m,
                 "--output-format", "stream-json", "-p", prompt], None
     if ai == "muse":
         return [exe, "exec", "--disable-write", "--disable-shell", "--disable-request-user-input",
@@ -384,7 +399,8 @@ def work_rule(ai_id, work, folder, commands=False):
         return "파일은 수정하지 말고 답변 본문에 결과를 전부 적는다." + place
     if ai_id not in WORKERS:
         return "지금은 작업 모드지만 너는 파일을 고칠 수 없다. 필요한 조사 결과와 내용을 답변 본문에 전부 적는다."
-    can = ("명령 실행은 할 수 없으니 실행이나 시험이 필요하면 코덱스에게 부탁하라고 적는다." if ai_id != "codex" and not commands
+    can = ("명령 실행은 할 수 없으니 실행이나 시험이 필요하면 코덱스에게 부탁하라고 적는다. 다만 홈페이지가 잘 열리는지는 site_check 도구가 있으면 그것으로 직접 점검한다."
+           if ai_id != "codex" and not commands
            else "필요하면 명령을 실행해 결과를 시험한다.")
     return ("지금은 작업 모드다. 부탁받은 파일을 현재 폴더 안에 실제로 만들거나 고친다. 현재 폴더 밖은 건드리지 않고, "
             f"부탁받지 않은 파일은 지우거나 바꾸지 않는다. {can} 끝나면 한 일과 못 한 일을 짧고 사실대로 적는다." + place)
@@ -566,7 +582,7 @@ def make_prompt(room, ai_id, ai, upto, work=False):
         place += f"\n이 방의 목적: {room['goal']}"
     place += (f"\n이 방의 작업 폴더 이름은 '{room['folder']}'이고 지금 현재 폴더가 그곳이다. "
               f"대화에 '{room['folder']}\\'로 시작하는 경로가 나오면 현재 폴더를 뜻한다.")
-    place += site_note(room)
+    place += site_note(room, ai_id)
     if room["kind"] == "group" and not target.get("lead") and stage != "final":
         place += "\n답의 맨 첫 줄은 '핵심: '으로 시작하는 한 문장(40자 안팎) 요약으로 쓰고, 다음 줄부터 본문을 쓴다. 이 줄은 화면에서 제목처럼 보인다."
     sent = last_attach(room, upto)
@@ -1059,11 +1075,13 @@ def ask_ai(rid, mid, ai_id, work=False):
         folder = room_dir(room)
     model, effort = ai[ai_id]["model"], ai[ai_id]["effort"]
     images = [folder / x for x in last_attach(room, mid) if Path(x).suffix.lower() in IMAGE_EXT]
-    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"), images)
+    check = ai_id in ("claude", "agy") and site_check_ok(room)
+    cmd, stdin = build_cmd(ai_id, exe, model, effort, make_prompt(room, ai_id, ai, mid, work), folder, work, room.get("commands"), images, check)
+    env = clean_env()
     with lock:
         if mid in cancelled:
             return "error", "중지했습니다.", []
-        p = subprocess.Popen(cmd, cwd=folder, env=clean_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        p = subprocess.Popen(cmd, cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,
                              text=True, encoding="utf-8", errors="replace",
                              creationflags=subprocess.CREATE_NO_WINDOW)
@@ -1345,6 +1363,12 @@ def msg(who, text="", status="done", **kw):
 def ready(k):
     """지금 바로 자동으로 답할 수 있는 AI인지"""
     return k != "pickle" and bool(find_exe(k)) and (k != "muse" or MUSE_AUTH.exists())
+
+
+def api_changelog():
+    """왼쪽 아래 버전을 누르면 보여 줄 버전별 기록. 관리자 PC 전용 기록은 이 PC에서만 붙인다"""
+    read = lambda f: f.read_text(encoding="utf-8") if f.exists() else ""
+    return {"version": VERSION, "text": read(BASE / "버전기록.md"), "admin": read(BASE / "관리자_기록.md") if OWNER else ""}
 
 
 def api_state():
@@ -1996,7 +2020,7 @@ def site_brief(r):
             "percent": p["done"] * 100 // p["total"] if p and p["total"] else None}
 
 
-def site_note(room):
+def site_note(room, ai_id=""):
     """홈페이지가 연결된 방에서 AI에게 알려 줄 규칙"""
     c = site_conf(room["id"]) if OWNER else None
     if not c:
@@ -2011,6 +2035,12 @@ def site_note(room):
                "파일이 많거나 크게 줄었으면 올리지 않고 사용자에게 묻는다. 그러니 다 고친 상태로 답을 마치고, 네가 올렸다고 말하지 않는다."
                if c.get("auto") else
                "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다."))
+    if ai_id in ("claude", "agy"):
+        text += (" 실제 홈페이지가 잘 열리는지는 site_check 도구로 점검한다(경로 예: 첫화면, nose/deviated.php). 상태 코드, 제목, PHP 오류 문구를 알려 준다. "
+                 "올리기 전에는 서버에 고치기 전 내용이 있으니, 고친 페이지의 점검은 올린 뒤에 한다. 점검을 코덱스에게 부탁하지 않는다.")
+    if c.get("check"):
+        k = c["check"]
+        text += f" 마지막으로 올린 뒤 프로그램이 한 점검({time.strftime('%m-%d %H:%M', time.localtime(k['time']))}): {k['text'][:600]}"
     if c.get("log"):
         names = {"get": "내려받음", "put": "서버에 올림", "undo": "서버를 되돌림", "reset": "고친 내용을 버림"}
         text += " 최근 일: " + ", ".join(f"{time.strftime('%m-%d %H:%M', time.localtime(x['time']))} {names[x['action']]}"
@@ -2335,11 +2365,14 @@ def auto_put(rid):
             end = {**plan, "action": "preview", "ok": True, "text": ""}
             tell("ask", f"{', '.join(why)} 자동으로 올리지 않았습니다. 홈페이지 버튼에서 목록을 확인하고 올려 주세요.", [x["path"] for x in items])
         elif items:
+            probe = page_paths([x["path"] for x in items])
+            before = site_probe(probe)
             got = s.put(folder, long_path(SITES / rid), plan["token"])
             site_log(rid, c, "put", got)
-            got["mirror"] = " ".join(x for x in (site_mirror(rid, folder, got["files"]), site_git(rid, folder, got["files"], "put")) if x)
+            seen = site_after(rid, probe, before)
+            got["mirror"] = " ".join(x for x in (seen, site_mirror(rid, folder, got["files"]), site_git(rid, folder, got["files"], "put")) if x)
             end = {**got, "ok": True, "text": ""}
-            tell("done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. {got['mirror']} 이상하면 홈페이지 버튼의 되돌리기를 누르세요.".replace("  ", " "), got["files"])
+            tell("warn" if "⚠" in got["mirror"] else "done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. {got['mirror']} 이상하면 홈페이지 버튼의 되돌리기를 누르세요.".replace("  ", " "), got["files"])
     except Exception as e:
         print("자동 올리기 실패", repr(e)[:300])
         end = {"ok": False, "text": str(e)[:300] or type(e).__name__}
@@ -2351,11 +2384,67 @@ def auto_put(rid):
             job.update(end, running=False)
 
 
+def page_paths(files):
+    """올린 파일로 점검할 경로. 첫 화면은 늘 보고, 공통 파일(include, header 등)은 첫 화면 점검으로 갈음한다"""
+    out = ["첫화면"]
+    for f in files or []:
+        low = f.lower()
+        if low.endswith((".php", ".html", ".htm")) and not re.search(r"(^|/)(_|inc/|include|pc-include|common/|lib/|config|header|footer)", low):
+            out.append(f)
+    return list(dict.fromkeys(out))[:10]
+
+
+def site_probe(paths):
+    """{경로: 결과}. site_check.py로 실제 홈페이지를 읽기만 한다"""
+    try:
+        import site_check
+        text, _bad = site_check.check(paths)
+    except Exception as e:
+        print("홈페이지 점검 실패", repr(e)[:200])
+        return {}
+    out = {}
+    for line in text.split("\n"):
+        p, sep, res = line.partition(": ")
+        if sep and p.startswith("/"):
+            out[p] = res
+    return out
+
+
+def probe_ok(res):
+    return res.startswith("200 정상") and "PHP 오류" not in res
+
+
+def site_after(rid, paths, before):
+    """올린 뒤 다시 점검해 올리기 전과 비교한다. 결과 안내 한 줄을 돌려주고, AI도 다음 답에서 보도록 설정에 남긴다"""
+    after = site_probe(paths)
+    if not after:
+        return ""
+    worse = [p for p, r in after.items() if not probe_ok(r) and probe_ok(before.get(p, "200 정상"))]
+    still = [p for p, r in after.items() if not probe_ok(r) and p not in worse]
+    if worse:
+        text = "⚠ 올린 뒤 문제가 생긴 페이지: " + "; ".join(f"{p} → {after[p][:120]}" for p in worse) + ". 되돌리기를 권합니다."
+    else:
+        text = f"점검: 페이지 {len(after) - len(still)}개 정상" + (f" (올리기 전부터 문제였던 페이지: {', '.join(still)})" if still else "") + "."
+    with lock:
+        c = site_conf(rid)
+        if c:
+            c["check"] = {"time": time.time(), "text": text, "bad": bool(worse)}
+            site_save(rid, c)
+    return text
+
+
 def site_work(rid, folder, c, pw, job, token):
     action, safe = job["action"], long_path(SITES / rid)
     s = site_ftp.Site(c, pw, job)
     end = {}
+    probe = []
+    before = {}
     try:
+        if action == "put":
+            probe = page_paths([rel for rel, _new, _old in site_ftp.edits(folder)])
+            job["text"] = "올리기 전 홈페이지를 점검하는 중"
+            before = site_probe(probe)
+            job["text"] = SITE_STEPS[action]
         if action in ("get", "reset"):
             backup(folder)
         got = (site_ftp.reset(folder) or {} if action == "reset" else
@@ -2365,7 +2454,9 @@ def site_work(rid, folder, c, pw, job, token):
         if action in ("get", "put", "undo", "reset"):
             site_log(rid, c, action, got)
         if action in ("put", "undo"):
-            got["mirror"] = " ".join(x for x in (site_mirror(rid, folder, got.get("files")), site_git(rid, folder, got.get("files"), action)) if x)
+            job["text"] = "올린 뒤 홈페이지를 점검하는 중"
+            seen = site_after(rid, probe or page_paths(got.get("files")), before)
+            got["mirror"] = " ".join(x for x in (seen, site_mirror(rid, folder, got.get("files")), site_git(rid, folder, got.get("files"), action)) if x)
         end = {**got, "ok": True, "text": ""}
     except site_ftp.BadCert as e:
         end = {"ok": False, "text": str(e), "cert": e.mark}
@@ -2426,6 +2517,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, api_programs())
             if self.path == "/api/state":
                 return self.reply(200, api_state())
+            if self.path == "/api/changelog":
+                return self.reply(200, api_changelog())
             if self.path.startswith("/api/search?"):
                 return self.reply(200, api_search(parse_qs(urlsplit(self.path).query).get("q", [""])[0]))
             if self.path.startswith("/api/file/"):

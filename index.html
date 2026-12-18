@@ -28,7 +28,11 @@ textarea,input[type=text],input[type=search]{background:var(--soft);border:1px s
 #upd{margin:8px 4px 2px;padding:10px 12px;border-radius:12px;background:var(--claude);color:#fff;font-size:13.5px;line-height:1.35;animation:updpulse 2.4s ease-in-out infinite}#upd small{display:block;font-weight:500;opacity:.9;font-size:12px}#upd:disabled{animation:none}
 @keyframes updpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--claude) 25%,transparent)}}.slim #upd{display:none}
 #progs{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 4px 2px;padding:10px;border-radius:12px;background:var(--soft);font-size:13.5px}.slim #progs span{display:none}
-#progdlg{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:22px 24px}#progdlg .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}#progdlg .ph b{font-size:19px}#progdlg .x{background:none;font-size:22px;padding:2px 8px}
+#progdlg{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:22px 24px}
+#verdlg{width:min(760px,94vw);max-height:88vh;overflow:auto;padding:22px 26px}#verdlg .ph{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-22px;background:var(--card);padding:6px 0 10px;margin:-6px 0 4px;z-index:1}#verdlg .ph b{font-size:19px}#verdlg .x{background:none;font-size:22px;padding:2px 8px}
+#verBody h4{margin:22px 0 6px;font-size:16px}#verBody h4:first-child{margin-top:4px}#verBody ul{margin:0;padding-left:20px}#verBody li{margin:3px 0;line-height:1.55;font-size:14px}#verBody p{color:var(--sub);font-size:13.5px}.vsec{margin-top:6px}.vsec>summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--sub)}.vnow{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:var(--me);color:var(--meink);font-size:12px;vertical-align:2px}
+#ver{background:none;border:0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}#ver:hover{color:var(--ink)}
+.autoput.warn{box-shadow:inset 4px 0 0 var(--err);background:color-mix(in srgb,var(--err) 10%,var(--soft))}#progdlg .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}#progdlg .ph b{font-size:19px}#progdlg .x{background:none;font-size:22px;padding:2px 8px}
 .prog{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;padding:14px 16px;margin-top:12px}.prog h4{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:16px}.prog h4 .v{font-size:12.5px;font-weight:600;background:var(--soft);border-radius:8px;padding:2px 8px;color:var(--sub)}
 .prog dl{display:grid;grid-template-columns:112px 1fr;gap:4px 10px;margin:0;font-size:13.5px}.prog dt{color:var(--sub)}.prog dd{margin:0;overflow-wrap:anywhere}.prog dd small{display:block;color:var(--sub);font-size:12.5px}
 .prog .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.prog .btns button{font-size:13px;padding:6px 12px}.prog .btns button.main{background:var(--c);color:#fff}
@@ -167,14 +171,14 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 @media(max-height:720px){.in3d main>footer{padding-top:8px;padding-bottom:6px}}
 @media(prefers-reduced-motion:reduce){.dots i{animation:none}.flash .bub,.flash .b{animation:none;box-shadow:0 0 0 4px var(--agy)}}
 </style></head><body>
-<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button id="progs" title="각 AI 프로그램의 버전, 설치 위치, 기본 모델을 확인하고 직접 엽니다"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>AI 프로그램 확인</span></button><button class="bare" id="quit">채팅 프로그램 종료</button><div id="verRow"><small id="ver"></small><button class="bare" id="checkUpd" hidden>업데이트 확인</button></div><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
+<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button id="progs" title="각 AI 프로그램의 버전, 설치 위치, 기본 모델을 확인하고 직접 엽니다"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>AI 프로그램 확인</span></button><button class="bare" id="quit">채팅 프로그램 종료</button><div id="verRow"><button class="bare" id="ver" title="버전별로 바뀐 내용 보기"></button><button class="bare" id="checkUpd" hidden>업데이트 확인</button></div><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
 <main><div id="drop" hidden><div>여기에 놓으면 첨부됩니다<small>이미지, 문서 등 · 파일 하나 30MB까지</small></div></div><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
 <div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
 <footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div><div id="later" hidden></div>
 <div id="tray" hidden></div><div class="box"><button id="clip" title="이미지나 파일 넣기 (붙여넣기, 끌어다 놓기도 됩니다)" aria-label="이미지나 파일 넣기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button><input type="file" id="pickFile" multiple hidden><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
 <aside id="info" aria-label="방 정보"></aside>
-<dialog id="progdlg" aria-labelledby="progTitle"><div class="ph"><b id="progTitle">AI 프로그램 확인</b><button class="x" id="progClose" aria-label="닫기">×</button></div><div id="progBody"></div></dialog><dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
+<dialog id="verdlg" aria-labelledby="verTitle"><div class="ph"><b id="verTitle">버전 기록</b><button class="x" id="verClose" aria-label="닫기">×</button></div><div id="verBody"></div></dialog><dialog id="progdlg" aria-labelledby="progTitle"><div class="ph"><b id="progTitle">AI 프로그램 확인</b><button class="x" id="progClose" aria-label="닫기">×</button></div><div id="progBody"></div></dialog><dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
 <dialog id="sitedlg" aria-labelledby="siteName"><div class="sh"><div class="t"><b id="siteName">홈페이지</b><small id="siteAt"></small></div><button id="siteSet">접속 설정</button><button class="x" id="siteShut" title="닫기" aria-label="홈페이지 창 닫기">×</button></div><div id="siteBody"></div></dialog>
 <script>
 let in3d=localStorage.scene!=='0',notes=localStorage.notes==='1',stage=null;
@@ -521,6 +525,16 @@ async function openProgs(){const g=$('#progdlg');$('#progBody').innerHTML='<p st
     `<div class="btns"><button class="main" data-prog="open" data-pa="${p.id}">${esc(p.name)} 터미널로 열기</button><button data-prog="update" data-pa="${p.id}">업데이트</button><button data-prog="folder" data-pa="${p.id}">설치 위치 열기</button></div></section>`)).join('')+
     `<div class="foot">터미널에서 /model, /status 같은 명령으로 직접 확인할 수 있습니다.${d.vscode?'<button data-prog="vscode">이 방 폴더를 VS Code로 열기</button>':''}</div>`}
 $('#progdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
+// ---------- 버전 기록 ----------
+// 최근 5개 버전은 펼쳐 두고, 그 앞은 접어 둔다. 관리자 PC에서는 관리자 전용 기록도 아래에 붙는다
+async function openVer(){const g=$('#verdlg');$('#verBody').innerHTML='<p>불러오는 중…</p>';if(!g.open)g.showModal();
+  const d=await api('/api/changelog'),now=d.version;
+  const parts=t=>t.replace(/\r/g,'').split(/\n(?=## )/).filter(x=>x.startsWith('## ')).map(x=>{const [h,...rest]=x.split('\n');return {h:h.slice(3).replace(' - 현재 버전',''),body:rest.join('\n')}});
+  const one=v=>`<h4>${esc(v.h)}${v.h.startsWith(now+' ')?'<span class="vnow">지금 쓰는 버전</span>':''}</h4>${md(v.body)}`;
+  const all=parts(d.text);let h=all.slice(0,5).map(one).join('')+(all.length>5?`<details class="vsec"><summary>이전 버전 ${all.length-5}개 보기</summary>${all.slice(5).map(one).join('')}</details>`:'');
+  if(d.admin){const a=parts(d.admin.split('## 버전별 변경')[1]||'');if(a.length)h+=`<details class="vsec"><summary>관리자 PC 전용 기능 기록 (이 PC에서만 보임)</summary>${a.map(one).join('')}</details>`}
+  $('#verBody').innerHTML=h||'<p>기록이 없습니다.</p>'}
+$('#verdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
 
 // ---------- 첨부 ----------
 const atts={},fileUrl=(rid,p)=>`/api/file/${rid}/${p.split('/').map(encodeURIComponent).join('/')}`;
@@ -588,6 +602,8 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
       note(r.newer?`새 버전이 있습니다 (${r.latest}). 왼쪽 아래 주황색 버튼을 누르면 업데이트됩니다.`:`최신 버전입니다 (${r.current}).`)}finally{b.disabled=false;b.textContent='업데이트 확인'}}
   else if(b.id==='progs')await openProgs();
   else if(b.id==='progClose')$('#progdlg').close();
+  else if(b.id==='ver')await openVer();
+  else if(b.id==='verClose')$('#verdlg').close();
   else if(d.prog){b.disabled=true;try{await api('/api/program',{ai:d.pa,action:d.prog,room:cur});if(d.prog==='update')setTimeout(()=>$('#progdlg').open&&openProgs(),20000)}finally{setTimeout(()=>b.disabled=false,1500)}}
   else if(d.unatt!==undefined){(atts[cur]||[]).splice(+d.unatt,1);drawTray();$('#text').focus()}
   else if(d.login){const m=ai(d.login),sw=!!m.usage?.account;
