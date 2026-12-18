@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import site_ftp
 
-VERSION = "2.5.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.5.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -212,7 +212,7 @@ def startup():
 
 # ---------- AI 실행 ----------
 def newest(pattern):
-    found = glob.glob(str(HOME / pattern))
+    found = glob.glob(str(HOME / pattern), recursive=True)
     return max(found, key=os.path.getmtime) if found else None
 
 
@@ -220,12 +220,14 @@ def find_exe(ai):
     if ai == "claude":
         return (newest(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude.exe")
                 or newest("AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe")
+                or newest(".local/bin/claude.exe")          # 공식 설치 명령으로 깐 경우 (다른 PC)
                 or shutil.which("claude.exe"))
     if ai == "codex":
         return (shutil.which("codex.exe")
-                or newest(".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe"))
+                or newest(".vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe")
+                or newest("AppData/Roaming/npm/node_modules/@openai/codex/**/codex.exe"))     # npm으로 깐 경우 (다른 PC)
     if ai == "agy":
-        return newest(".gemini/bin/agy.exe") or shutil.which("agy.exe")
+        return newest(".gemini/bin/agy.exe") or newest("AppData/Local/agy/bin/agy.exe") or shutil.which("agy.exe")
     if ai == "muse":
         return newest("AppData/Local/Programs/muse/muse-bin-*.exe")
     return None
@@ -1835,7 +1837,9 @@ def tag_window(wait=20):
 def open_window():
     url = f"http://127.0.0.1:{PORT}/"
     for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-              r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"):
+              os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+              r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
         if os.path.exists(p):
             subprocess.Popen([p, f"--app={url}", "--window-size=1400,880"])
             try:
