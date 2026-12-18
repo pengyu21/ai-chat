@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.8.2"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.9.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -2046,7 +2046,7 @@ def api_site(rid):
         if c:
             stamp = site_ftp.undo_stamp(long_path(SITES / rid))
             out.update({k: c[k] for k in ("host", "port", "user", "ssl", "base")}, log=c.get("log", [])[-6:][::-1],
-                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp), auto=bool(c.get("auto")), mirror=c.get("mirror", ""),
+                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp), auto=bool(c.get("auto")), mirror=c.get("mirror", ""), git=c.get("git", ""),
                        got=(WORK / (r.get("folder") or "-") / site_ftp.ORIG).is_dir())
         else:
             _f, d = site_file(r)
@@ -2101,7 +2101,7 @@ def api_site_save(b):
         if not pw:
             raise ValueError("비밀번호를 입력해 주세요")
         c = {"host": host, "port": port, "user": user, "ssl": b.get("ssl") is not False, "base": site_base(b.get("base")),
-             "log": old.get("log", []), "auto": bool(old.get("auto")), "mirror": old.get("mirror", "")}
+             "log": old.get("log", []), "auto": bool(old.get("auto")), "mirror": old.get("mirror", ""), "git": old.get("git", "")}
         site_pw.pop(rid, None)
         if b.get("remember") is False:
             site_pw[rid] = pw
@@ -2188,9 +2188,28 @@ AUTO_MAX = 10       # 자동으로 올리는 파일 수의 한도. 넘으면 사
 TEXT_EXT = {".php", ".html", ".htm", ".inc", ".css", ".js", ".json", ".xml", ".txt", ".htaccess", ".svg", ".md", ".csv"}
 
 
+def copy_out(root, rel, src, keep=None):
+    """서버와 같아진 파일 하나를 바깥 폴더에 넣는다. 글 파일은 그 폴더가 쓰는 윈도우 줄바꿈으로 맞춘다.
+    keep을 주면 바뀌기 전 파일을 그곳에 보관한다(이미 있으면 그대로 둔다). src가 없으면 지운다"""
+    dst = root / rel
+    if root.resolve() not in dst.resolve().parents:
+        return
+    old = dst.read_bytes() if dst.is_file() else None
+    if keep and old is not None and not (keep / rel).exists():
+        site_ftp.save(keep / rel, old)
+    if src.is_file():
+        new = src.read_bytes()
+        if (b"\r\n" in old) if old is not None else (dst.suffix.lower() in TEXT_EXT or dst.name.lower() in TEXT_EXT):
+            new = new.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        if new != old:
+            site_ftp.save(dst, new)
+    elif old is not None:       # 되돌리기로 서버에서 지운 새 파일
+        dst.unlink()
+
+
 def site_mirror(rid, folder, files):
     """올리거나 되돌린 파일을 사용자가 정한 백업 폴더에도 넣는다.
-    바뀌기 전 파일은 옆의 '백업폴더이름_이전파일_날짜' 폴더에 보관한다(그날 처음 상태를 남기고 덮어쓰지 않는다). 결과 안내 한 줄을 돌려준다"""
+    바뀌기 전 파일은 옆의 '백업폴더이름_이전파일_날짜' 폴더에 보관한다(그날 처음 상태를 남긴다). 결과 안내 한 줄을 돌려준다"""
     m = (site_conf(rid) or {}).get("mirror")
     if not m or not files:
         return ""
@@ -2200,35 +2219,62 @@ def site_mirror(rid, folder, files):
     keep = root.parent / f"{root.name}_이전파일_{time.strftime('%Y%m%d')}"
     try:
         for rel in files:
-            dst, src = root / rel, folder / site_ftp.ORIG / rel
-            if root.resolve() not in dst.resolve().parents:
-                continue
-            old = dst.read_bytes() if dst.is_file() else None
-            if old is not None and not (keep / rel).exists():
-                site_ftp.save(keep / rel, old)
-            if src.is_file():
-                new = src.read_bytes()
-                if (b"\r\n" in old) if old is not None else (dst.suffix.lower() in TEXT_EXT or dst.name.lower() in TEXT_EXT):
-                    new = new.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")     # 백업은 윈도우 줄바꿈으로 모아 두었다
-                site_ftp.save(dst, new)
-            elif old is not None:       # 되돌리기로 서버에서 지운 새 파일
-                dst.unlink()
+            copy_out(root, rel, folder / site_ftp.ORIG / rel, keep)
     except OSError as e:
         print("백업 폴더에 넣지 못함", repr(e)[:300])
         return f"백업 폴더에 넣다가 멈췄습니다: {e.strerror or e}"
     return f"{m}에도 넣었습니다."
 
 
+def site_git(rid, folder, files, action):
+    """올리거나 되돌린 파일을 사용자가 정한 깃 저장소에 넣고 커밋한 뒤 깃허브에 올린다.
+    저장소의 .gitignore에 걸린 파일(사진, 비밀번호 설정 등)은 건너뛴다. 결과 안내 한 줄을 돌려준다"""
+    g = (site_conf(rid) or {}).get("git")
+    if not g or not files:
+        return ""
+    root = Path(g)
+    if not (root / ".git").exists():
+        return f"깃 저장소({g})를 찾지 못해 깃허브에는 넣지 못했습니다."
+
+    def git(*a, **kw):
+        return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=180, creationflags=subprocess.CREATE_NO_WINDOW, **kw)
+    try:
+        ignored = set(git("check-ignore", "-z", "--stdin", input="\0".join(files) + "\0").stdout.split("\0"))      # 줄바꿈 대신 \0로 나눈다(윈도우에서 \r이 붙지 않게)
+        files = [f for f in files if f not in ignored]
+        if not files:
+            return ""
+        for rel in files:
+            copy_out(root, rel, folder / site_ftp.ORIG / rel)
+        git("add", "-A", "--", *files)
+        if git("diff", "--cached", "--quiet").returncode == 0:
+            return "깃허브는 이미 같은 내용입니다."
+        what = ", ".join(files[:5]) + (f" 외 {len(files) - 5}개" if len(files) > 5 else "")
+        done = git("commit", "-q", "-m", f"{'홈페이지에 올림' if action == 'put' else '홈페이지 되돌림'}: {what}\n\nAI 통합채팅이 자동으로 기록함")
+        if done.returncode:
+            return f"깃 커밋에 실패했습니다: {(done.stderr or done.stdout).strip()[:150]}"
+        sent = git("push", "-q", "origin", "HEAD")
+        if sent.returncode:
+            return f"깃 커밋은 했지만 깃허브에 올리지 못했습니다: {sent.stderr.strip()[:150]}"
+        return "깃허브에도 커밋하고 올렸습니다."
+    except (OSError, subprocess.SubprocessError) as e:
+        print("깃 기록 실패", repr(e)[:300])
+        return f"깃허브에 넣다가 멈췄습니다: {e}"
+
+
 def api_site_mirror(b):
     path = str(b.get("path") or "").strip().strip('"')
+    key = "git" if b.get("kind") == "git" else "mirror"
     if path and not Path(path).is_dir():
         raise ValueError("그 폴더를 찾지 못했습니다. 이미 있는 폴더의 전체 경로를 적어 주세요")
+    if path and key == "git" and not (Path(path) / ".git").exists():
+        raise ValueError("그 폴더는 깃 저장소가 아닙니다")
     with lock:
         r = load_room(b.get("room"))
         c = site_conf(r["id"])
         if not c:
             raise ValueError("먼저 홈페이지에 연결해 주세요")
-        c["mirror"] = str(Path(path)) if path else ""
+        c[key] = str(Path(path)) if path else ""
         site_save(r["id"], c)
     return {"ok": True}
 
@@ -2289,7 +2335,7 @@ def auto_put(rid):
         elif items:
             got = s.put(folder, long_path(SITES / rid), plan["token"])
             site_log(rid, c, "put", got)
-            got["mirror"] = site_mirror(rid, folder, got["files"])
+            got["mirror"] = " ".join(x for x in (site_mirror(rid, folder, got["files"]), site_git(rid, folder, got["files"], "put")) if x)
             end = {**got, "ok": True, "text": ""}
             tell("done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. {got['mirror']} 이상하면 홈페이지 버튼의 되돌리기를 누르세요.".replace("  ", " "), got["files"])
     except Exception as e:
@@ -2317,7 +2363,7 @@ def site_work(rid, folder, c, pw, job, token):
         if action in ("get", "put", "undo", "reset"):
             site_log(rid, c, action, got)
         if action in ("put", "undo"):
-            got["mirror"] = site_mirror(rid, folder, got.get("files"))
+            got["mirror"] = " ".join(x for x in (site_mirror(rid, folder, got.get("files")), site_git(rid, folder, got.get("files"), action)) if x)
         end = {**got, "ok": True, "text": ""}
     except site_ftp.BadCert as e:
         end = {"ok": False, "text": str(e), "cert": e.mark}
