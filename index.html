@@ -347,7 +347,7 @@ let more={};document.addEventListener('toggle',e=>{if(e.target.dataset?.more)mor
 function drawInfo(){
   const r=info(),dm=r.kind==='dm';$('#title').textContent=dm?ai(r.ai).name:r.title;$('#goal').textContent=dm?ai(r.ai).usage?.account||'1:1 대화':r.goal||`${r.members.map(k=>ai(k).name).join(', ')} 참가`;
   $('#folder').textContent='폴더: '+(r.folder||'열기');$('#folder').title=`이 방의 파일을 넣는 폴더 (작업실\\${r.folder||''})`;
-  const w=r.site,n=w?.waiting||0;$('#site').hidden=!w;$('#site').toggleAttribute('data-live',!!(w?.running||n));$('#site').textContent=w?.running?(w.running==='get'&&w.percent!=null?`홈페이지 받는 중 ${w.percent}%`:'홈페이지 작업 중'):n?`홈페이지 (올릴 파일 ${n})`:'홈페이지';
+  const w=S.owner?r.site:null,n=w?.waiting||0;$('#site').hidden=!w;$('#site').toggleAttribute('data-live',!!(w?.running||n));$('#site').textContent=w?.running?(w.running==='get'&&w.percent!=null?`홈페이지 받는 중 ${w.percent}%`:'홈페이지 작업 중'):n?`홈페이지 (올릴 파일 ${n})`:'홈페이지';
   $('#pending').hidden=!n||!!w.running||!!r.busy;$('#pending span').textContent=`고친 파일 ${n}개가 아직 홈페이지에 올라가지 않았습니다`;
   $('#info').hidden=!infoOpen;$('#toggle').setAttribute('aria-expanded',infoOpen);if(!infoOpen)return;
   const state=m=>{const x=room.messages.filter(y=>y.who===m.id&&LIVE.includes(y.status)),on=x.find(y=>y.status==='running');

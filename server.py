@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.6.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"
@@ -38,6 +38,7 @@ PLAN_EVERY = 30 * 60            # 안티그래비티 요금제 이름을 다시 
 ATTACH = "첨부"                 # 채팅에 넣은 파일을 담는 방 폴더 안의 폴더. AI는 여기서 열어 본다
 ATTACH_MAX = 30 * 1024 * 1024   # 파일 하나의 최대 크기
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 REPO = "pengyu21/ai-chat"       # 다른 PC는 여기서 새 버전을 받는다. 이 PC처럼 .git 폴더가 있으면 받지 않는다
 UPDATE_EVERY = 60 * 60          # 새 버전을 다시 확인하는 간격(초)
 KEEP_DIRS = {"data", "작업실", "이전버전"}   # 업데이트할 때 건드리지 않는 개인 폴더
@@ -1211,7 +1212,7 @@ def api_state():
                          | {"last": last, "busy": busy(r), "members": room_members(r), "goal": r.get("goal", ""),
                             "pinned": bool(r.get("pinned")), "folder": r.get("folder", ""), "commands": bool(r.get("commands")), "site": site_brief(r)})
     rooms.sort(key=lambda r: (not r["pinned"], -r["updated"]))
-    return {"members": members, "rooms": rooms, "version": VERSION,
+    return {"members": members, "rooms": rooms, "version": VERSION, "owner": OWNER,
             "update": update["latest"] if update["latest"] and ver(update["latest"]) > ver(VERSION) else ""}
 
 
@@ -1542,7 +1543,7 @@ def fetch(url, timeout=20):
 
 
 def watch_update():
-    if (BASE / ".git").exists():        # 코드를 고치는 PC는 깃허브에 올리는 쪽이다
+    if OWNER:        # 코드를 고치는 PC는 깃허브에 올리는 쪽이다
         return
     while True:
         try:
@@ -1557,7 +1558,7 @@ def watch_update():
 
 def api_update(_):
     """깃허브의 최신 코드로 바꾸고 다시 시작한다. 대화 기록과 방 폴더는 그대로 둔다"""
-    if (BASE / ".git").exists():
+    if OWNER:
         raise ValueError("이 PC는 깃허브에 올리는 PC라서 업데이트를 받지 않습니다")
     if working:
         raise ValueError("답변이 진행 중입니다. 끝난 뒤 업데이트해 주세요")
@@ -1959,6 +1960,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.reply(400, {"error": str(e)})
         fn = POSTS.get(self.path)
+        if self.path.startswith("/api/site/") and not OWNER:
+            return self.reply(403, {"error": "이 PC에서는 홈페이지 기능을 쓰지 않습니다"})
         if not fn:
             return self.reply(404, {"error": "없는 주소"})
         try:
