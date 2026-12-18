@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.6.4"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.5"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1523,6 +1523,123 @@ def api_commands(b):
     return {"ok": True}
 
 
+# ---------- AI 프로그램 확인 ----------
+versions = {}       # exe 경로 -> (버전, 확인 시각)
+
+
+def source_of(ai, exe):
+    x = exe.replace("\\", "/").lower()
+    if "/.vscode/extensions/" in x:
+        return "VS Code 확장에 들어 있는 것"
+    if "/npm/node_modules/" in x:
+        return "npm으로 설치"
+    if "/.local/bin/" in x or "/appdata/local/agy/" in x or "/.gemini/bin/" in x:
+        return "공식 설치 명령으로 설치"
+    return "다른 방법으로 설치"
+
+
+def version_of(exe):
+    got = versions.get(exe)
+    if got and time.time() - got[1] < 600:
+        return got[0]
+    try:
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=20, creationflags=subprocess.CREATE_NO_WINDOW, env=clean_env()).stdout
+        v = (re.search(r"\d+\.\d+[\w.\-]*", out) or [""])[0]
+    except Exception:
+        v = ""
+    versions[exe] = (v, time.time())
+    return v
+
+
+def codex_config_model():
+    try:
+        text = (HOME / ".codex" / "config.toml").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    top = text.split("\n[", 1)[0]      # 표 이름이 나오기 전의 기본 설정만 본다
+    m = re.search(r'^\s*model\s*=\s*"([^"]+)"', top, re.M)
+    return m[1] if m else ""
+
+
+def vscode():
+    return (shutil.which("code.cmd") or next((str(p) for p in (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Microsoft VS Code/Code.exe",
+                                                                  Path(os.environ.get("ProgramFiles", "")) / "Microsoft VS Code/Code.exe") if p.exists()), None))
+
+
+def api_programs():
+    out = []
+    ai = load_ai()
+    exes = {k: find_exe(k) for k in LOGIN_CMD}
+    ts = [threading.Thread(target=version_of, args=(e,)) for e in exes.values() if e]     # 버전 확인은 몇 초씩 걸려 한꺼번에 묻는다
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    for k in LOGIN_CMD:
+        exe = exes[k]
+        one = {"id": k, "name": ai[k]["name"], "installed": bool(exe)}
+        if exe:
+            u = accounts.get(k) or {}
+            one.update(path=exe, source=source_of(k, exe), version=version_of(exe), account=u.get("account", ""), plan=u.get("plan", ""),
+                       models=len(models.get(k, [])), model=model_label(k, ai[k]["model"], ai[k]["effort"]) or model_label(k, "", ""))
+            if k == "codex":
+                conf = codex_config_model()
+                one["why"] = (f"코덱스 설정 파일(.codex\\config.toml)에 {conf}로 적혀 있음" if conf
+                              else "설정 파일에 정한 모델이 없어 코덱스가 계정 요금제에 맞춰 고른 기본값")
+                if ai[k]["model"]:
+                    one["why"] = "이 채팅 프로그램에서 직접 고른 모델"
+        out.append(one)
+    return {"programs": out, "vscode": bool(vscode())}
+
+
+def api_program(d):
+    k, act = d.get("ai"), d.get("action")
+    if act == "vscode":
+        code = vscode()
+        if not code:
+            raise ValueError("이 PC에 VS Code가 없습니다")
+        try:
+            folder = room_dir(load_room(d.get("room"))) if d.get("room") else WORK
+        except ValueError:
+            folder = WORK
+        subprocess.Popen([code, str(folder)], creationflags=subprocess.CREATE_NO_WINDOW)
+        return {"ok": True}
+    exe = find_exe(k) if k in LOGIN_CMD else None
+    if not exe:
+        raise ValueError("이 PC에 설치되어 있지 않습니다")
+    py = str(Path(sys.executable).with_name("python.exe"))
+    if act == "open":       # 그 AI의 원래 화면. 모델 목록, 설정 등을 직접 확인한다
+        subprocess.Popen([exe], cwd=WORK, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    elif act == "folder":
+        subprocess.Popen(["explorer.exe", "/select,", exe])
+    elif act == "update":
+        src = source_of(k, exe)
+        if src.startswith("VS Code"):
+            raise ValueError("VS Code 확장에 들어 있는 것이라 VS Code가 확장을 업데이트할 때 함께 바뀝니다")
+        if k == "codex":
+            npm = shutil.which("npm.cmd") or str(Path(os.environ.get("ProgramFiles", "")) / "nodejs/npm.cmd")
+            cmd = [npm, "install", "-g", "@openai/codex@latest"]
+        else:
+            cmd = [exe, "update"]
+        versions.pop(exe, None)
+        subprocess.Popen([py, str(Path(__file__).resolve()), "--console", f"{DEFAULT_AI[k]['name']} 업데이트", *cmd],
+                         creationflags=subprocess.CREATE_NEW_CONSOLE)
+    else:
+        raise ValueError("알 수 없는 요청입니다")
+    return {"ok": True}
+
+
+def console_window(title, cmd):
+    """--console: 보이는 창에서 명령을 실행하고 결과를 볼 수 있게 기다린다"""
+    os.system(f"title {title}")
+    print(f"{title}을(를) 시작합니다...\n")
+    code = subprocess.run(cmd).returncode
+    print("\n" + ("끝났습니다." if code == 0 else f"오류로 끝났습니다 (코드 {code})."), "엔터를 누르면 창이 닫힙니다.")
+    try:
+        input()
+    except EOFError:
+        pass
+
+
 LOGIN_CMD = {"claude": (["auth", "logout"], ["auth", "login"]), "codex": (["logout"], ["login"]), "agy": (["logout"], ["login"])}
 logins = {}         # AI -> 로그인 창 프로세스
 
@@ -1977,7 +2094,7 @@ POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, 
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
          "/api/site/trust": api_site_trust, "/api/site/cancel": api_site_cancel,
-         "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/quit": api_quit}
+         "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/program": api_program, "/api/quit": api_quit}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2013,6 +2130,8 @@ class Handler(BaseHTTPRequestHandler):
             part = STAGE.get(self.path.split("?")[0])
             if part and part.exists():
                 return self.reply(200, part.read_bytes(), "text/javascript; charset=utf-8", "three" in part.name)
+            if self.path == "/api/programs":
+                return self.reply(200, api_programs())
             if self.path == "/api/state":
                 return self.reply(200, api_state())
             if self.path.startswith("/api/search?"):
@@ -2140,6 +2259,9 @@ def open_window():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--console"]:      # api_program이 연 창
+        console_window(sys.argv[2], sys.argv[3:])
+        sys.exit()
     if sys.argv[1:2] == ["--login"]:      # api_login이 연 창
         login_window(sys.argv[2], sys.argv[3], sys.argv[4] == "1")
         sys.exit()

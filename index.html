@@ -27,6 +27,12 @@ textarea,input[type=text],input[type=search]{background:var(--soft);border:1px s
 #ver{text-align:center;font-size:12px;color:var(--sub);min-height:20px}
 #upd{margin:8px 4px 2px;padding:10px 12px;border-radius:12px;background:var(--claude);color:#fff;font-size:13.5px;line-height:1.35;animation:updpulse 2.4s ease-in-out infinite}#upd small{display:block;font-weight:500;opacity:.9;font-size:12px}#upd:disabled{animation:none}
 @keyframes updpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--claude) 25%,transparent)}}.slim #upd{display:none}
+#progs{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 4px 2px;padding:10px;border-radius:12px;background:var(--soft);font-size:13.5px}.slim #progs span{display:none}
+#progdlg{width:min(720px,94vw);max-height:90vh;overflow:auto;padding:22px 24px}#progdlg .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}#progdlg .ph b{font-size:19px}#progdlg .x{background:none;font-size:22px;padding:2px 8px}
+.prog{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;padding:14px 16px;margin-top:12px}.prog h4{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:16px}.prog h4 .v{font-size:12.5px;font-weight:600;background:var(--soft);border-radius:8px;padding:2px 8px;color:var(--sub)}
+.prog dl{display:grid;grid-template-columns:112px 1fr;gap:4px 10px;margin:0;font-size:13.5px}.prog dt{color:var(--sub)}.prog dd{margin:0;overflow-wrap:anywhere}.prog dd small{display:block;color:var(--sub);font-size:12.5px}
+.prog .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.prog .btns button{font-size:13px;padding:6px 12px}.prog .btns button.main{background:var(--c);color:#fff}
+#progBody .foot{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--sub)}#progBody .foot button{margin-left:auto}
 #side h2{font-size:13px;font-weight:500;color:var(--sub);margin:16px 8px 6px}
 .go{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;padding:10px 8px;border-radius:14px;font-weight:400;font-size:15px}.go:hover{background:var(--soft);filter:none}.go.on{background:var(--line)}.go.on .plan,.go.on .g{background:var(--card)}
 .t{min-width:0;flex:1}.t b,.t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t small{color:var(--sub);font-size:13px;line-height:1.5}
@@ -151,14 +157,14 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 @media(max-height:720px){.in3d main>footer{padding-top:8px;padding-bottom:6px}}
 @media(prefers-reduced-motion:reduce){.dots i{animation:none}.flash .bub,.flash .b{animation:none;box-shadow:0 0 0 4px var(--agy)}}
 </style></head><body>
-<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
+<nav id="side" aria-label="AI와 대화방"><div class="brand"><h1>AI 통합채팅</h1><button id="newRoom" title="새 단체방 만들기">새 방</button><button id="slim"></button></div><input type="search" id="q" placeholder="모든 대화에서 찾기" aria-label="모든 대화에서 찾기"><div id="list"></div><button id="upd" hidden></button><button id="progs" title="각 AI 프로그램의 버전, 설치 위치, 기본 모델을 확인하고 직접 엽니다"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>AI 프로그램 확인</span></button><button class="bare" id="quit">채팅 프로그램 종료</button><small id="ver"></small><div id="grip" role="separator" aria-orientation="vertical" aria-label="왼쪽 칸 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div></nav>
 <main><div id="drop" hidden><div>여기에 놓으면 첨부됩니다<small>이미지, 문서 등 · 파일 하나 30MB까지</small></div></div><header><div class="t"><b id="title"></b><small id="goal"></small></div><span class="seg" role="group" aria-label="화면 방식"><button data-scene="1">3D 회의실</button><button data-scene="0">채팅</button></span><button id="site" hidden>홈페이지</button><button id="folder"></button><button id="toggle" aria-controls="info">방 정보</button></header>
 <div id="mid"><div id="stage" hidden><div id="loading">회의실을 여는 중…</div><div class="pad"><span>바닥을 누르면 걷고, 끌면 시점이 돌아갑니다</span><button id="sit">앉기</button><button id="dress">꾸미기</button><button id="home">처음 시점</button><button id="notes"></button></div></div><div id="split" role="separator" aria-orientation="vertical" aria-label="대화 기록 폭 조절" tabindex="0" title="끌어서 폭 조절, 두 번 누르면 처음 폭으로"></div><div id="log"></div></div>
 <footer><div><div class="tools"><span id="call"></span></div><div id="pending" hidden><span></span><button id="pendingOpen">올릴 내용 보기</button></div><div id="replying" hidden></div><div id="later" hidden></div>
 <div id="tray" hidden></div><div class="box"><button id="clip" title="이미지나 파일 넣기 (붙여넣기, 끌어다 놓기도 됩니다)" aria-label="이미지나 파일 넣기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button><input type="file" id="pickFile" multiple hidden><textarea id="text" rows="1" aria-label="메시지"></textarea><button class="pri" id="send">보내기</button><button id="stop" hidden>중지</button></div>
 <div id="hint"></div><div id="note" role="status"></div></div></footer></main>
 <aside id="info" aria-label="방 정보"></aside>
-<dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
+<dialog id="progdlg" aria-labelledby="progTitle"><div class="ph"><b id="progTitle">AI 프로그램 확인</b><button class="x" id="progClose" aria-label="닫기">×</button></div><div id="progBody"></div></dialog><dialog id="dlg"><h3></h3><div class="body"></div><div class="acts"><button id="no">취소</button><button class="pri" id="yes">확인</button></div></dialog>
 <dialog id="sitedlg" aria-labelledby="siteName"><div class="sh"><div class="t"><b id="siteName">홈페이지</b><small id="siteAt"></small></div><button id="siteSet">접속 설정</button><button class="x" id="siteShut" title="닫기" aria-label="홈페이지 창 닫기">×</button></div><div id="siteBody"></div></dialog>
 <script>
 let in3d=localStorage.scene!=='0',notes=localStorage.notes==='1',stage=null;
@@ -454,6 +460,17 @@ async function modelForm(m){
   if(m.id==='agy'&&cmd!==had)await api('/api/commands',{room:rid,on:cmd});
   note();await refresh()}
 
+// ---------- AI 프로그램 확인 ----------
+async function openProgs(){const g=$('#progdlg');$('#progBody').innerHTML='<p style="color:var(--sub)">확인하는 중…</p>';if(!g.open)g.showModal();
+  const d=await api('/api/programs');
+  $('#progBody').innerHTML=d.programs.map(p=>`<section class="prog" style="--c:var(--${p.id})"><h4>${av(p.id,p.name[0],'s')}${esc(p.name)}${p.version?`<span class="v">버전 ${esc(p.version)}</span>`:''}</h4>`+
+    (!p.installed?'<p style="margin:0;color:var(--sub)">이 PC에 설치되어 있지 않습니다. 설치.bat을 다시 실행하면 설치됩니다.</p></section>':
+    `<dl><dt>설치</dt><dd>${esc(p.source)}<small>${esc(p.path)}</small></dd><dt>계정</dt><dd>${esc(p.account||'확인하지 못함')}${p.plan?` · ${esc(p.plan)}`:''}</dd>`+
+    `<dt>지금 쓰는 모델</dt><dd>${esc(p.model||'-')}${p.why?`<small>${esc(p.why)}</small>`:''}</dd><dt>고를 수 있는 모델</dt><dd>${p.models}개<small>계정 요금제와 프로그램 버전에 따라 PC마다 다를 수 있습니다</small></dd></dl>`+
+    `<div class="btns"><button class="main" data-prog="open" data-pa="${p.id}">${esc(p.name)} 터미널로 열기</button><button data-prog="update" data-pa="${p.id}">업데이트</button><button data-prog="folder" data-pa="${p.id}">설치 위치 열기</button></div></section>`)).join('')+
+    `<div class="foot">터미널에서 /model, /status 같은 명령으로 직접 확인할 수 있습니다.${d.vscode?'<button data-prog="vscode">이 방 폴더를 VS Code로 열기</button>':''}</div>`}
+$('#progdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
+
 // ---------- 첨부 ----------
 const atts={},fileUrl=(rid,p)=>`/api/file/${rid}/${p.split('/').map(encodeURIComponent).join('/')}`;
 const ext=n=>(n.match(/\.([^.]+)$/)?.[1]||'파일').slice(0,4).toUpperCase(),fsize=b=>b<1024*1024?Math.max(1,Math.round(b/1024))+'KB':(b/1024/1024).toFixed(1)+'MB';
@@ -513,6 +530,9 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(b.id==='museLogin'){b.disabled=true;b.textContent='로그인 준비 중…';try{const r=await api('/api/muse-login',{});
     await ask('뮤즈 로그인','브라우저에서 메타 계정으로 로그인하고, 아래 코드가 같은지 확인한 뒤 승인해 주세요.<pre class="req">'+esc(r.text).replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)+'</pre>승인하면 잠시 뒤 자동으로 연결됩니다.')}finally{b.disabled=false;b.textContent='뮤즈 로그인'}}
   else if(b.id==='upd'){if(await ask(`새 버전 ${esc(S.update)}로 업데이트할까요?`,'깃허브에서 새 버전을 받아 바꾸고 프로그램을 다시 시작합니다. 대화 기록과 방 폴더는 그대로 남습니다. 몇 초 걸립니다.','업데이트')){b.disabled=true;b.innerHTML='업데이트 중…<small>잠시 뒤 새 화면으로 바뀝니다</small>';try{await api('/api/update',{})}catch(e){b.disabled=false;throw e}}}
+  else if(b.id==='progs')await openProgs();
+  else if(b.id==='progClose')$('#progdlg').close();
+  else if(d.prog){b.disabled=true;try{await api('/api/program',{ai:d.pa,action:d.prog,room:cur});if(d.prog==='update')setTimeout(()=>$('#progdlg').open&&openProgs(),20000)}finally{setTimeout(()=>b.disabled=false,1500)}}
   else if(d.unatt!==undefined){(atts[cur]||[]).splice(+d.unatt,1);drawTray();$('#text').focus()}
   else if(d.login){const m=ai(d.login),sw=!!m.usage?.account;
     if(await ask(sw?`${m.name} 계정 전환`:`${m.name} 로그인`,(sw?`지금 계정(<b>${esc(m.usage.account)}</b>)에서 로그아웃한 뒤 다른 계정으로 로그인합니다.<br><br>`:'')+'검은 창이 열리고 브라우저에서 로그인 화면이 뜹니다. 쓸 계정으로 로그인한 뒤 검은 창을 닫으면 여기에 새 계정이 표시됩니다.'+(sw?`<br><br>이 PC에서 ${esc(m.name)}를 쓰는 다른 프로그램(VS Code 등)도 함께 새 계정으로 바뀝니다.`:''),sw?'전환':'로그인')){await api('/api/login',{ai:d.login,switch:sw});await refresh()}}
