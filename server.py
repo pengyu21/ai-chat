@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.7.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.7.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -124,6 +124,24 @@ def load_room(rid):
 
 def save_room(r):
     write_json(room_path(r["id"]), r)
+
+
+def room_rev(p):
+    """방 파일이 바뀌었는지 알아보는 표. 바뀌지 않았으면 화면에 대화를 다시 보내지 않는다"""
+    s = p.stat()
+    return f"{s.st_mtime_ns}-{s.st_size}"
+
+
+peeked = {}     # 방 파일 -> (표, 읽은 내용). 방 목록을 만들 때 바뀌지 않은 큰 파일을 매번 다시 읽지 않는다
+
+
+def peek_room(p):
+    """읽기만 할 때 쓴다. 돌려받은 내용을 고치면 안 된다"""
+    rev = room_rev(p)
+    hit = peeked.get(p)
+    if not hit or hit[0] != rev:
+        hit = peeked[p] = (rev, json.loads(p.read_text(encoding="utf-8")))
+    return hit[1]
 
 
 def new_room(title, kind="group", ai=None, rid=None, **kw):
@@ -1339,8 +1357,11 @@ def api_state():
                         "loggingIn": bool(logins.get(k) and logins[k].poll() is None)})
     rooms = []
     with lock:
-        for p in ROOMS.glob("*.json"):
-            r = json.loads(p.read_text(encoding="utf-8"))
+        files = list(ROOMS.glob("*.json"))
+        for p in set(peeked) - set(files):      # 지운 방
+            peeked.pop(p, None)
+        for p in files:
+            r = peek_room(p)
             if r["ai"] in HIDDEN:
                 continue
             last = r["messages"][-1]["text"] if r["messages"] else ""
@@ -2234,12 +2255,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/api/site/"):
                 return self.reply(200, api_site(self.path[len("/api/site/"):]))
             if self.path.startswith("/api/room/"):
+                u = urlsplit(self.path)
+                have = parse_qs(u.query).get("rev", [""])[0]
                 with lock:
-                    r = load_room(self.path[len("/api/room/"):])
-                    r["busy"] = busy(r)
-                    for m in r["messages"]:
-                        if m["id"] in live:
-                            m["live"] = dict(live[m["id"]])
+                    p = room_path(u.path[len("/api/room/"):])
+                    if not p.exists():
+                        raise ValueError("채팅방이 없습니다")
+                    r = peek_room(p)
+                    rev = room_rev(p)
+                    lv = {m["id"]: dict(live[m["id"]]) for m in r["messages"] if m["id"] in live}
+                    if have and have == rev:    # 대화는 그대로다. 답변 작성 중의 진행 상황만 보낸다
+                        return self.reply(200, {"id": r["id"], "rev": rev, "same": True, "busy": busy(r), "live": lv})
+                    r = {**r, "rev": rev, "busy": busy(r),
+                         "messages": [{**m, "live": lv[m["id"]]} if m["id"] in lv else m for m in r["messages"]]}
                 return self.reply(200, r)
             self.reply(404, {"error": "없는 주소"})
         except ValueError as e:

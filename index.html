@@ -50,7 +50,7 @@ textarea,input[type=text],input[type=search]{background:var(--soft);border:1px s
 main{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--sky)}
 header{display:flex;align-items:center;gap:8px;padding:14px 26px;background:var(--card);border-bottom:1px solid var(--line)}header .t b{font-size:18px;font-weight:700;line-height:1.35}header button{flex:none}
 #log{flex:1;overflow-y:auto;padding:6px 26px 26px}
-.round{max-width:860px;margin:0 auto;padding-top:20px}.round.wide{max-width:1320px}
+.round{max-width:860px;margin:0 auto;padding-top:20px}.rk{content-visibility:auto;contain-intrinsic-size:auto 520px}.rk.near{content-visibility:visible}.older{text-align:center;padding-top:14px;overflow-anchor:none}.round.wide{max-width:1320px}
 .day{width:max-content;margin:20px auto 0;padding:2px 14px;border-radius:12px;background:#0000001a;color:var(--ink);font-size:12.5px}
 .ask{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:18px}
 .ask .b{background:var(--me);color:var(--meink);border-radius:18px 5px 18px 18px;padding:10px 16px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:min(86%,620px)}
@@ -200,7 +200,9 @@ const flat=s=>s.replace(/```|\*\*|`|^#+\s/gm,'').replace(/\s+/g,' ').trim();
 function inline(s){
   return esc(s.replace(/\[([^\]]+)\]\(file:\/\/[^)]*\)/g,'$1')).split(/(`[^`]+`)/).map((p,i)=>i%2?`<code>${p.slice(1,-1)}</code>`:
     p.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')).join('')}
-function md(src){
+// 같은 글은 한 번만 서식을 입힌다. 대화가 길어도 다시 그릴 때 빠르다
+const mdc=new Map(),md=s=>{let h=mdc.get(s);if(h===undefined){h=mdRaw(s);if(mdc.size>800)mdc.clear();mdc.set(s,h)}return h};
+function mdRaw(src){
   const L=src.replace(/\r/g,'').split('\n'),cells=s=>s.trim().replace(/^\||\|$/g,'').split('|');let h='',i=0,m;
   while(i<L.length){const l=L[i],next=L[i+1]||'';
     if(/^\s*```/.test(l)){const c=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))c.push(L[i++]);i++;h+=`<pre>${esc(c.join('\n'))}</pre>`}
@@ -299,19 +301,27 @@ let atEnd=true;$('#log').addEventListener('scroll',e=>{const l=e.target;atEnd=l.
 function drawLive(){const el=$('#log'),stick=el.scrollHeight-el.scrollTop-el.clientHeight<120;
   document.querySelectorAll('#log [data-live]').forEach(e=>{const v=room.messages.find(m=>m.id===e.dataset.live)?.live;if(!v)return;
     const more=v.count-v.steps.length;
-    put(e,(v.steps.length?`<ol class="steps">${more>0?`<li>앞서 한 일 ${more}가지</li>`:''}${v.steps.map((t,i)=>`<li ${i===v.steps.length-1?'class="now"':''}>${esc(t)}</li>`).join('')}</ol>`:'')+(v.text?`<div class="text">${md(v.text)}</div>`:v.steps.length?'':'<div class="text wait">생각하는 중</div>'))});
+    put(e,(v.steps.length?`<ol class="steps">${more>0?`<li>앞서 한 일 ${more}가지</li>`:''}${v.steps.map((t,i)=>`<li ${i===v.steps.length-1?'class="now"':''}>${esc(t)}</li>`).join('')}</ol>`:'')+(v.text?`<div class="text">${mdRaw(v.text)}</div>`:v.steps.length?'':'<div class="text wait">생각하는 중</div>'))});
   if(stick)el.scrollTop=el.scrollHeight}
+// 처음에는 최근 묶음만 그린다. 위쪽 버튼으로 더 펼친다
+const PAGE=30;let shown=PAGE;
+// 묶음마다 칸을 따로 두고, 내용이 바뀐 칸만 다시 그린다
+function patch(el,parts){const old=new Map([...el.children].map(c=>[c.dataset.k,c]));let i=0;
+  for(const [k,h,cls] of parts){let c=old.get(k);old.delete(k);if(!c){c=document.createElement('div');c.dataset.k=k}c.className=cls;put(c,h);if(el.children[i]!==c)el.insertBefore(c,el.children[i]||null);i++}
+  old.forEach(c=>c.remove())}
 function drawLog(){
-  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,tight(),room.messages.map(({live,...m})=>m),dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,one,Math.round(logW()/150),S.members.length]);if(key===lastKey)return drawLive();
-  const el=$('#log'),stick=!lastKey.startsWith('["'+room.id+'"')||el.scrollHeight-el.scrollTop-el.clientHeight<120,top=el.scrollTop;
+  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,room.rev,tight(),dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,one,Math.round(logW()/150),S.members.length,shown]);if(key===lastKey)return drawLive();
+  const el=$('#log'),stick=!lastKey.startsWith('["'+room.id+'"')||el.scrollHeight-el.scrollTop-el.clientHeight<120;
   document.querySelectorAll('[data-paste]').forEach(t=>drafts[t.dataset.paste]=t.value); // 붙여넣던 글 보관
   lastKey=key;let prev='';newest=room.messages.findLast(m=>m.who==='user'&&!m.during)?.id;
-  el.innerHTML=rounds().map(r=>{const d=day((r.ask||r.ans[0]).time),h=d!==prev?`<div class="day">${d}</div>`:'';prev=d;return h+drawRound(r)}).join('');
-  if(!room.messages.length||dm&&dm.needLogin)el.innerHTML+=`<div class="start">${emptyText(dm)}</div>`;
-  el.scrollTop=stick?el.scrollHeight:top;drawLive();tick()}
+  const R=rounds(),from=Math.max(0,R.length-shown),parts=from?[['older',`<button class="bare" id="older">이전 대화 ${from}개 더 보기</button>`,'older']]:[];
+  R.slice(from).forEach((r,i,a)=>{const f=r.ask||r.ans[0],d=day(f.time),h=d!==prev?`<div class="day">${d}</div>`:'';prev=d;parts.push([f.id,h+drawRound(r),i>=a.length-2?'rk near':'rk'])});
+  if(!room.messages.length||dm&&dm.needLogin)parts.push(['start',`<div class="start">${emptyText(dm)}</div>`,'']);
+  patch(el,parts);
+  if(stick){el.scrollTop=el.scrollHeight;requestAnimationFrame(()=>{if(atEnd)el.scrollTop=el.scrollHeight})}drawLive();tick()}
 const tick=()=>document.querySelectorAll('[data-since]').forEach(e=>e.textContent=Math.max(0,Math.round(Date.now()/1000-e.dataset.since))+'초');
 function showNotes(v){notes=v;keep.notes=v?'1':'0';lastKey='';drawLog();drawStage();if(v)$('#log').scrollTop=1e9}
-function jump(id){const m=room.messages.find(x=>x.id===id);if(!m)return;if(in3d&&!notes)showNotes(true);if(m.stage)tabs[m.round]=m.stage;open[id]=1;drawLog();
+function jump(id){const m=room.messages.find(x=>x.id===id);if(!m)return;const R=rounds(),at=R.findIndex(r=>r.ask===m||r.ans.includes(m));if(at>=0)shown=Math.max(shown,R.length-at);if(in3d&&!notes)showNotes(true);if(m.stage)tabs[m.round]=m.stage;open[id]=1;drawLog();
   const e=document.querySelector(`[data-mid="${id}"]`);if(e){e.scrollIntoView({block:'start'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),2100)}}
 
 // ---------- 3D 회의실 ----------
@@ -401,10 +411,10 @@ function drawInfo(){
 let firstVer='';
 async function refresh(){
   const s=await api('/api/state');if(!s.rooms.some(r=>r.id===cur))cur=s.rooms.find(r=>r.kind==='group').id;
-  const id=cur,r=await api('/api/room/'+id);if(id!==cur)return;
+  const id=cur,had=room?.id===id&&room.rev?room:null,r=await api('/api/room/'+id+(had?'?rev='+encodeURIComponent(had.rev):''));if(id!==cur)return;
   if(firstVer&&s.version!==firstVer)return location.reload();firstVer=s.version;
-  S=s;room=r;$('#ver').textContent='버전 '+s.version;$('#checkUpd').hidden=s.owner;const u=$('#upd');u.hidden=!s.update;if(s.update&&!u.disabled)u.innerHTML=`새 버전 ${esc(s.update)} 업데이트<small>누르면 받아서 다시 시작합니다</small>`;keep.room=cur;if(reply&&!r.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage()}
-async function openRoom(id){if(id!==cur){texts[cur]=$('#text').value;$('#text').value=texts[id]||'';reply=once=null;cur=id;drawTray()}note();await refresh();$('#text').focus()}
+  S=s;if(r.same){had.busy=r.busy;for(const m of had.messages){const v=r.live[m.id];if(v)m.live=v;else delete m.live}}else room=r;$('#ver').textContent='버전 '+s.version;$('#checkUpd').hidden=s.owner;const u=$('#upd');u.hidden=!s.update;if(s.update&&!u.disabled)u.innerHTML=`새 버전 ${esc(s.update)} 업데이트<small>누르면 받아서 다시 시작합니다</small>`;keep.room=cur;if(reply&&!room.messages.some(m=>m.id===reply))reply=once=null;drawSide();drawLog();drawCall();drawInfo();openStage()}
+async function openRoom(id){if(id!==cur){texts[cur]=$('#text').value;$('#text').value=texts[id]||'';reply=once=null;cur=id;shown=PAGE;drawTray()}note();await refresh();$('#text').focus()}
 
 // ---------- 홈페이지 (FTP) ----------
 let site=null,siteRoom='',siteForm=false,siteTimer=0,siteMsg='';
@@ -541,6 +551,7 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   if(d.room){await openRoom(d.room);if(d.hit)jump(d.hit)}
   else if(d.pick){const p=picked();pick(p.includes(d.pick)?p.length>1?p.filter(k=>k!==d.pick):p:[...p,d.pick]);drawCall();t.focus()}
   else if(d.jump)jump(d.jump);
+  else if(b.id==='older'){shown+=PAGE;drawLog()}
   else if(d.scene){in3d=d.scene==='1';keep.scene=d.scene;lastKey='';drawLog();drawStage();await openStage();if(!in3d)$('#log').scrollTop=1e9}
   else if(b.id==='site'||b.id==='pendingOpen')await openSite();
   else if(b.id==='notes')showNotes(!notes);
