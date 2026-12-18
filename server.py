@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.10.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.10.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -280,7 +280,26 @@ def gather_old():
     print(f"예전 폴더에서 대화방 {len(best)}개를 가져왔습니다: {', '.join(str(b) for b in old_installs())}")
 
 
+def agy_site_tool():
+    """관리자 PC에서 안티그래비티 전체 설정에 홈페이지 점검 도구 'site'가 지금 경로로 등록돼 있게 한다"""
+    exe = find_exe("agy")
+    if not (OWNER and exe and any(SITES.glob("*/config.json"))):
+        return
+    t = site_tool()
+    want = " ".join([Path(t["command"]).as_posix(), *[Path(x).as_posix() if x.endswith(".py") else x for x in t["args"]]])
+    try:
+        now = ask_cli([exe, "mcp", "list"], 30)
+        if any(l.split()[:1] == ["site"] and want.lower() in l.replace("\\", "/").lower() for l in (now or "").splitlines()):
+            return
+        cmd = [exe, "mcp", "add", *[x for k, v in t["env"].items() for x in ("--env", f"{k}={Path(v).as_posix() if k == 'AICHAT_DATA' else v}")],
+               "site", "--", Path(t["command"]).as_posix(), *[Path(x).as_posix() if x.endswith(".py") else x for x in t["args"]]]
+        print("안티그래비티에 홈페이지 점검 도구 등록:", (ask_cli(cmd, 30) or "").strip()[:200])
+    except Exception as e:
+        print("안티그래비티 점검 도구 등록 실패", repr(e)[:200])
+
+
 def startup():
+    threading.Thread(target=agy_site_tool, daemon=True).start()
     if not OWNER and "AICHAT_DATA" not in os.environ and not ROOMS.exists():
         try:
             gather_old()
@@ -372,12 +391,13 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
     if ai == "agy":
         # 이번 실행에만 적용되는 권한: 이 방의 폴더만 허용하고, 명령 실행은 작업할 때 사용자가 켜 둔 방에서만 허용
         commands = commands and work
-        rule = {"allow": [f"{'write_file' if work else 'read_file'}({folder.as_posix()})"] + (["command(*)"] if commands else []),
+        # 홈페이지 점검 도구는 안티그래비티 전체 설정에 'site'로 등록해 둔다(agy mcp add). 실행마다 붙이는 설정이 없어서다
+        rule = {"allow": [f"{'write_file' if work else 'read_file'}({folder.as_posix()})"] + (["command(*)"] if commands else [])
+                + (["mcp(site/site_check)"] if check else []),
                 "deny": ([] if commands else ["command(*)"]) + ([] if work else ["write_file(*)"])}
         m = ["--model", f"{model}-{effort}" if effort else model] if model else []
         return [exe, "--mode", "accept-edits" if work else "plan", "--sandbox", "--disable-slash-commands",
-                "--settings", json.dumps({"permissions": rule, **({"mcpServers": {"site": site_tool()}} if check else {})}),
-                "--add-dir", str(folder), *m,
+                "--settings", json.dumps({"permissions": rule}), "--add-dir", str(folder), *m,
                 "--output-format", "stream-json", "-p", prompt], None
     if ai == "muse":
         return [exe, "exec", "--disable-write", "--disable-shell", "--disable-request-user-input",
