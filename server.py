@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.6.5"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.6"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1721,8 +1721,8 @@ def ver(v):
     return tuple(int(x) for x in re.findall(r"\d+", v))
 
 
-def fetch(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": "ai-chat-update"})
+def fetch(url, timeout=20, headers=None):
+    req = urllib.request.Request(url, headers={"User-Agent": "ai-chat-update", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
@@ -1732,13 +1732,35 @@ def watch_update():
         return
     while True:
         try:
-            text = fetch(f"https://raw.githubusercontent.com/{REPO}/main/server.py").decode("utf-8")
-            m = re.search(r'^VERSION = "([\d.]+)"', text, re.M)
-            if m:
-                update["latest"] = m[1]
+            check_update()
         except Exception as e:
             print("새 버전 확인 실패:", repr(e)[:200])
         time.sleep(UPDATE_EVERY)
+
+
+def check_update(fresh=False):
+    """깃허브 main의 버전을 읽는다. fresh면 몇 분씩 늦게 바뀌는 raw 주소 대신 GitHub API로 바로 읽는다"""
+    if fresh:
+        text = fetch(f"https://api.github.com/repos/{REPO}/contents/server.py?ref=main", headers={"Accept": "application/vnd.github.raw"})
+    else:
+        text = fetch(f"https://raw.githubusercontent.com/{REPO}/main/server.py")
+    m = re.search(r'^VERSION = "([\d.]+)"', text.decode("utf-8"), re.M)
+    if m:
+        update["latest"] = m[1]
+    return update["latest"]
+
+
+def api_check_update(_):
+    if OWNER:
+        raise ValueError("이 PC는 깃허브에 올리는 PC라서 업데이트를 받지 않습니다")
+    try:
+        latest = check_update(True)
+    except Exception:
+        try:
+            latest = check_update()
+        except Exception as e:
+            raise ValueError(f"깃허브에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요 ({str(e)[:80]})")
+    return {"latest": latest, "current": VERSION, "newer": bool(latest) and ver(latest) > ver(VERSION)}
 
 
 def api_update(_):
@@ -2094,7 +2116,7 @@ POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, 
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
          "/api/site/trust": api_site_trust, "/api/site/cancel": api_site_cancel,
-         "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/program": api_program, "/api/quit": api_quit}
+         "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/check-update": api_check_update, "/api/program": api_program, "/api/quit": api_quit}
 
 
 class Handler(BaseHTTPRequestHandler):
