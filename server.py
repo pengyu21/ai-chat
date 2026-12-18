@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.8.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.8.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -2046,7 +2046,7 @@ def api_site(rid):
         if c:
             stamp = site_ftp.undo_stamp(long_path(SITES / rid))
             out.update({k: c[k] for k in ("host", "port", "user", "ssl", "base")}, log=c.get("log", [])[-6:][::-1],
-                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp), auto=bool(c.get("auto")),
+                       hasPassword=rid in site_pw or bool(c.get("pw")), remember=bool(c.get("pw")), undo=bool(stamp), auto=bool(c.get("auto")), mirror=c.get("mirror", ""),
                        got=(WORK / (r.get("folder") or "-") / site_ftp.ORIG).is_dir())
         else:
             _f, d = site_file(r)
@@ -2101,7 +2101,7 @@ def api_site_save(b):
         if not pw:
             raise ValueError("비밀번호를 입력해 주세요")
         c = {"host": host, "port": port, "user": user, "ssl": b.get("ssl") is not False, "base": site_base(b.get("base")),
-             "log": old.get("log", []), "auto": bool(old.get("auto"))}
+             "log": old.get("log", []), "auto": bool(old.get("auto")), "mirror": old.get("mirror", "")}
         site_pw.pop(rid, None)
         if b.get("remember") is False:
             site_pw[rid] = pw
@@ -2185,6 +2185,52 @@ def site_log(rid, c, action, got):
 
 
 AUTO_MAX = 10       # 자동으로 올리는 파일 수의 한도. 넘으면 사용자에게 묻는다
+TEXT_EXT = {".php", ".html", ".htm", ".inc", ".css", ".js", ".json", ".xml", ".txt", ".htaccess", ".svg", ".md", ".csv"}
+
+
+def site_mirror(rid, folder, files):
+    """올리거나 되돌린 파일을 사용자가 정한 백업 폴더에도 넣는다.
+    바뀌기 전 파일은 옆의 '백업폴더이름_이전파일_날짜' 폴더에 보관한다(그날 처음 상태를 남기고 덮어쓰지 않는다). 결과 안내 한 줄을 돌려준다"""
+    m = (site_conf(rid) or {}).get("mirror")
+    if not m or not files:
+        return ""
+    root = Path(m)
+    if not root.is_dir():
+        return f"백업 폴더({m})를 찾지 못해 백업에는 넣지 못했습니다."
+    keep = root.parent / f"{root.name}_이전파일_{time.strftime('%Y%m%d')}"
+    try:
+        for rel in files:
+            dst, src = root / rel, folder / site_ftp.ORIG / rel
+            if root.resolve() not in dst.resolve().parents:
+                continue
+            old = dst.read_bytes() if dst.is_file() else None
+            if old is not None and not (keep / rel).exists():
+                site_ftp.save(keep / rel, old)
+            if src.is_file():
+                new = src.read_bytes()
+                if (b"\r\n" in old) if old is not None else (dst.suffix.lower() in TEXT_EXT or dst.name.lower() in TEXT_EXT):
+                    new = new.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")     # 백업은 윈도우 줄바꿈으로 모아 두었다
+                site_ftp.save(dst, new)
+            elif old is not None:       # 되돌리기로 서버에서 지운 새 파일
+                dst.unlink()
+    except OSError as e:
+        print("백업 폴더에 넣지 못함", repr(e)[:300])
+        return f"백업 폴더에 넣다가 멈췄습니다: {e.strerror or e}"
+    return f"{m}에도 넣었습니다."
+
+
+def api_site_mirror(b):
+    path = str(b.get("path") or "").strip().strip('"')
+    if path and not Path(path).is_dir():
+        raise ValueError("그 폴더를 찾지 못했습니다. 이미 있는 폴더의 전체 경로를 적어 주세요")
+    with lock:
+        r = load_room(b.get("room"))
+        c = site_conf(r["id"])
+        if not c:
+            raise ValueError("먼저 홈페이지에 연결해 주세요")
+        c["mirror"] = str(Path(path)) if path else ""
+        site_save(r["id"], c)
+    return {"ok": True}
 
 
 def api_site_auto(b):
@@ -2243,8 +2289,9 @@ def auto_put(rid):
         elif items:
             got = s.put(folder, long_path(SITES / rid), plan["token"])
             site_log(rid, c, "put", got)
+            got["mirror"] = site_mirror(rid, folder, got["files"])
             end = {**got, "ok": True, "text": ""}
-            tell("done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. 이상하면 홈페이지 버튼의 되돌리기를 누르세요.", got["files"])
+            tell("done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. {got['mirror']} 이상하면 홈페이지 버튼의 되돌리기를 누르세요.".replace("  ", " "), got["files"])
     except Exception as e:
         print("자동 올리기 실패", repr(e)[:300])
         end = {"ok": False, "text": str(e)[:300] or type(e).__name__}
@@ -2269,6 +2316,8 @@ def site_work(rid, folder, c, pw, job, token):
                 "undo": lambda: s.undo(folder, safe, token)}[action]())
         if action in ("get", "put", "undo", "reset"):
             site_log(rid, c, action, got)
+        if action in ("put", "undo"):
+            got["mirror"] = site_mirror(rid, folder, got.get("files"))
         end = {**got, "ok": True, "text": ""}
     except site_ftp.BadCert as e:
         end = {"ok": False, "text": str(e), "cert": e.mark}
@@ -2288,7 +2337,7 @@ POSTS = {"/api/send": api_send, "/api/stop": api_stop, "/api/later": api_later, 
          "/api/room/edit": api_room_edit, "/api/usage": api_usage, "/api/pickle": api_pickle,
          "/api/room/delete": api_room_delete, "/api/ai": api_ai, "/api/model": api_model, "/api/commands": api_commands, "/api/folder": api_folder,
          "/api/site/save": api_site_save, "/api/site/base": api_site_base, "/api/site/run": api_site_run,
-         "/api/site/trust": api_site_trust, "/api/site/auto": api_site_auto, "/api/site/cancel": api_site_cancel,
+         "/api/site/trust": api_site_trust, "/api/site/auto": api_site_auto, "/api/site/mirror": api_site_mirror, "/api/site/cancel": api_site_cancel,
          "/api/muse-login": api_muse_login, "/api/login": api_login, "/api/update": api_update, "/api/check-update": api_check_update, "/api/summarize": api_summarize, "/api/program": api_program, "/api/quit": api_quit}
 
 
