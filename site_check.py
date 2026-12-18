@@ -2,6 +2,7 @@
 
 사용: python site_check.py [경로 ...]              예: python site_check.py 첫화면 nose/deviated.php 모바일:첫화면
      python site_check.py --화면 [경로 ...]        PC의 크롬으로 화면을 그려 그림 파일로 남긴다
+     python site_check.py --눌러보기 모바일:첫화면 .btn_gnb 코성형    버튼을 차례로 눌러 본다(보내는 요청은 막음)
      python site_check.py --mcp                     AI에게 붙이는 전용 도구(MCP)로 실행한다
 경로 적는 법
   첫화면, nose/deviated.php          PC 홈페이지(byulstar.com)
@@ -161,6 +162,330 @@ def check(args, shots=0, wait=6):
     return "\n".join(lines), bad, pics
 
 
+# ---------- 버튼 눌러 보기 ----------
+# 이미 있는 크롬을 원격 조종(DevTools 프로토콜)으로 움직인다. 추가 설치가 필요 없도록 웹소켓도 직접 다룬다.
+# 안전 장치: 페이지를 읽는 요청(GET)만 통과시키고 보내는 요청(POST 등)은 모두 막는다. 상담 신청 같은 것이 실제로 들어가지 않는다.
+# 제출 버튼은 누르지 않고, 전화 링크는 걸지 않고 눌리는 상태인지만 본다.
+import socket, struct, threading, hashlib  # noqa: E402
+
+FIND_JS = r"""
+(function(q){
+  const vis=e=>{if(!e||!e.getBoundingClientRect)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+    return r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'&&+s.opacity>0.05};
+  const txt=e=>(e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ');
+  let list=[];try{list=[...document.querySelectorAll(q)]}catch(_){}
+  if(!list.length){const all=[...document.querySelectorAll('a,button,input[type=button],[onclick],[role=button],label,li,span,div,p,img')];
+    list=all.filter(e=>txt(e).includes(q)||(e.alt||'').includes(q));
+    list=list.filter(e=>!list.some(o=>o!==e&&e.contains(o)));
+    if(!list.length)list=[...document.querySelectorAll('a[href],area[href]')].filter(a=>(a.getAttribute('href')||'').includes(q));}
+  const seen=list.filter(vis);if(!list.length)return {found:0};
+  const inView=t=>{const r=t.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,p=document.elementFromPoint(x,y);
+    return x>=0&&y>=0&&x<=innerWidth&&y<=innerHeight&&!!p&&(t===p||t.contains(p)||p.contains(t))};
+  let e=seen.find(inView);
+  if(!e)for(const t of seen){t.scrollIntoView({block:'center',inline:'center',behavior:'instant'});if(inView(t)){e=t;break}}
+  if(!e){e=seen[0]||list[0];e.scrollIntoView({block:'center',inline:'center',behavior:'instant'})}
+  if(e.closest('a'))e=e.closest('a');
+  const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);
+  const link=e.closest('a'),form=e.closest('form');
+  const desc=t=>t?(t.tagName.toLowerCase()+(t.id?'#'+t.id:'')+(t.className&&typeof t.className==='string'?'.'+t.className.trim().split(/\s+/).slice(0,2).join('.'):'')):'';
+  return {found:list.length,shown:seen.length,tag:desc(e),text:txt(e).slice(0,40),href:link?link.getAttribute('href'):'',
+    x,y,w:Math.round(r.width),h:Math.round(r.height),visible:vis(e),inside:x>=0&&y>=0&&x<=innerWidth&&y<=innerHeight,
+    covered:!!top&&!(e===top||e.contains(top)||top.contains(e)),coveredBy:desc(top),
+    submit:!!(e.matches('[type=submit],input[type=image]')||(form&&!(link&&/^(https?:|tel:|sms:|mailto:)/i.test(link.getAttribute('href')||'')))||
+      (/상담\s*(요청|신청)|신청\s*하기|접수|예약\s*하기|보내기|전송|등록\s*하기|확인/.test(txt(e))&&!(link&&/^(https?:|tel:|sms:|mailto:)/i.test(link.getAttribute('href')||''))))};
+})(%s)
+"""
+STATE_JS = r"""
+(function(){let n=0;if(!document.body)return {url:location.href,shown:0,title:''};for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();
+  if(r.width>1&&r.height>1&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(e).visibility!=='hidden')n++}
+  return {url:location.href,shown:n,scroll:scrollY,title:document.title}})()
+"""
+
+
+class Tab:
+    """헤드리스 크롬 탭 하나. 보내는 요청은 막는다"""
+
+    def __init__(self, phone):
+        exe = browser()
+        if not exe:
+            raise RuntimeError("이 PC에 크롬이나 엣지가 없어 버튼을 눌러 보지 못했습니다")
+        self.tmp = Path(tempfile.mkdtemp(prefix="sitetap_"))
+        self.proc = subprocess.Popen([exe, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+                                      "--remote-debugging-port=0", "--remote-allow-origins=*", f"--user-data-dir={self.tmp / 'profile'}", "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ws, end = None, time.time() + 30
+        while time.time() < end and not ws:
+            line = self.proc.stderr.readline()
+            m = re.search(r"(ws://127\.0\.0\.1:\d+/devtools/browser/\S+)", line or "")
+            ws = m and m.group(1)
+            if not line and self.proc.poll() is not None:
+                break
+        if not ws:
+            self.close()
+            raise RuntimeError("크롬을 조종하지 못했습니다")
+        threading.Thread(target=lambda: [None for _ in self.proc.stderr], daemon=True).start()     # 크롬 기록을 비워 멈추지 않게
+        self.sock, self.n, self.blocked, self.loaded, self.phone, self.sid, self.target = self.connect(ws), 0, [], False, phone, None, None
+        self.new_page()
+
+    def new_page(self):
+        """새 탭을 열고 휴대폰 흉내, 요청 막기를 건다. 앞 탭이 있으면 닫는다(전화 연결 페이지 등에서 멈춘 탭을 버리려고)"""
+        old, phone = self.target, self.phone
+        self.target = self.call("Target.createTarget", {"url": "about:blank"}, browser_level=True)["targetId"]
+        self.sid = self.call("Target.attachToTarget", {"targetId": self.target, "flatten": True}, browser_level=True)["sessionId"]
+        if old:
+            try:
+                self.call("Target.closeTarget", {"targetId": old}, browser_level=True, limit=5)
+            except Exception:
+                pass
+        w, h = PHONE if phone else PC
+        self.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": phone})
+        if phone:
+            self.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+        self.call("Network.setUserAgentOverride", {"userAgent": PHONE_UA if phone else PC_UA})
+        self.call("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
+        self.call("Page.enable")
+        self.call("Page.setInterceptFileChooserDialog", {"enabled": True})
+        self.call("Page.addScriptToEvaluateOnNewDocument", {"source": "window.alert=window.confirm=window.prompt=function(){return false};"})
+
+    # 웹소켓
+    def connect(self, url):
+        hostport, path = url[5:].split("/", 1)
+        host, port = hostport.split(":")
+        s = socket.create_connection((host, int(port)), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        s.sendall((f"GET /{path} HTTP/1.1\r\nHost: {hostport}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = s.recv(4096)
+            if not chunk:
+                raise RuntimeError("크롬 연결이 끊겼습니다")
+            head += chunk
+        self.buf = head.split(b"\r\n\r\n", 1)[1]
+        return s
+
+    def frame(self):
+        """버퍼에 완성된 프레임이 있으면 (첫 바이트, 내용)을 꺼낸다. 없으면 None. 대기 시간이 끝나도 받던 내용을 잃지 않는다"""
+        b = self.buf
+        if len(b) < 2:
+            return None
+        size, at = b[1] & 0x7F, 2
+        if size == 126:
+            if len(b) < 4:
+                return None
+            size, at = struct.unpack(">H", b[2:4])[0], 4
+        elif size == 127:
+            if len(b) < 10:
+                return None
+            size, at = struct.unpack(">Q", b[2:10])[0], 10
+        if len(b) < at + size:
+            return None
+        self.buf = b[at + size:]
+        return b[0], b[at:at + size]
+
+    def recv(self):
+        while True:
+            got = self.frame()
+            if got is None:
+                chunk = self.sock.recv(1 << 20)
+                if not chunk:
+                    raise RuntimeError("크롬 연결이 끊겼습니다")
+                self.buf += chunk
+                continue
+            b1, part = got
+            op = b1 & 0x0F
+            if op == 8:
+                raise RuntimeError("크롬 연결이 끊겼습니다")
+            if op in (0, 1, 2):
+                self.part = (getattr(self, "part", b"") if op == 0 else b"") + part
+                if b1 & 0x80:
+                    data, self.part = self.part, b""
+                    return json.loads(data.decode("utf-8"))
+
+    def send(self, obj):
+        raw = json.dumps(obj).encode("utf-8")
+        mask = os.urandom(4)
+        head = bytes([0x81]) + (bytes([0x80 | len(raw)]) if len(raw) < 126 else
+                                bytes([0x80 | 126]) + struct.pack(">H", len(raw)) if len(raw) < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", len(raw)))
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(raw)))
+
+    def event(self, msg):
+        m, p = msg.get("method"), msg.get("params") or {}
+        if m == "Fetch.requestPaused":       # 읽기만 통과시킨다
+            if p["request"]["method"] in ("GET", "HEAD", "OPTIONS"):
+                self.send({"id": -1, "method": "Fetch.continueRequest", "params": {"requestId": p["requestId"]}, "sessionId": self.sid})
+            else:
+                self.blocked.append(f"{p['request']['method']} {p['request']['url'][:80]}")
+                self.send({"id": -1, "method": "Fetch.failRequest", "params": {"requestId": p["requestId"], "errorReason": "BlockedByClient"},
+                           "sessionId": self.sid})
+        elif m == "Page.loadEventFired":
+            self.loaded = True
+        elif m == "Page.javascriptDialogOpening":
+            self.send({"id": -1, "method": "Page.handleJavaScriptDialog", "params": {"accept": False}, "sessionId": self.sid})
+
+    def call(self, method, params=None, browser_level=False, limit=30):
+        self.n += 1
+        msg = {"id": self.n, "method": method, "params": params or {}}
+        if not browser_level:
+            msg["sessionId"] = self.sid
+        self.send(msg)
+        end = time.time() + limit
+        self.sock.settimeout(1)
+        try:
+            while time.time() < end:
+                try:
+                    got = self.recv()
+                except (socket.timeout, TimeoutError):
+                    continue
+                if got.get("id") == self.n:
+                    if "error" in got:
+                        raise RuntimeError(got["error"].get("message", "크롬 오류"))
+                    return got.get("result") or {}
+                if "method" in got and got.get("sessionId") in (None, self.sid):
+                    self.event(got)
+        finally:
+            self.sock.settimeout(60)
+        raise RuntimeError(f"크롬이 응답하지 않습니다 ({method})")
+
+    def idle(self, sec):
+        """sec초 동안 페이지가 움직이게 두면서 들어오는 요청을 처리한다"""
+        end = time.time() + sec
+        self.sock.settimeout(0.3)
+        try:
+            while time.time() < end:
+                try:
+                    got = self.recv()
+                except (socket.timeout, TimeoutError):
+                    continue
+                if "method" in got and got.get("sessionId") in (None, self.sid):
+                    self.event(got)
+        finally:
+            self.sock.settimeout(60)
+
+    def js(self, expr):
+        r = self.call("Runtime.evaluate", {"expression": expr, "returnByValue": True, "awaitPromise": True})
+        return (r.get("result") or {}).get("value")
+
+    def open(self, url, wait):
+        self.loaded = False
+        self.call("Page.navigate", {"url": url})
+        end = time.time() + 25
+        while not self.loaded and time.time() < end:
+            self.idle(0.5)
+        self.idle(wait)
+
+    def shot(self):
+        return base64.b64decode(self.call("Page.captureScreenshot", {"format": "png"}, limit=60)["data"])
+
+    def tap(self, x, y):
+        if self.phone:
+            pt = [{"x": x, "y": y}]
+            self.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": pt})
+            self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        else:
+            for t in ("mouseMoved", "mousePressed", "mouseReleased"):
+                self.call("Input.dispatchMouseEvent", {"type": t, "x": x, "y": y, "button": "left", "clickCount": 1})
+
+    def close(self):
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+        try:
+            self.proc.kill()
+            self.proc.wait(10)
+        except Exception:
+            pass
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+POPUP = "[aria-label='닫기'],[aria-label='close' i],.popup-close,.btn_close,.btn-close"     # 첫 화면 팝업 닫기 버튼
+AUTO_TAPS = {True: [POPUP, "a[href^='tel:']", "a[href*='kakao']", ".btn_gnb"], False: [POPUP, "a[href^='tel:']", "a[href*='kakao']"]}
+
+
+def press(page, taps, wait=6, auto=False):
+    """(결과 글, [(설명, PNG)]). page의 화면에서 taps를 차례로 눌러 본다. 각 항목은 CSS 선택자나 화면에 보이는 글자"""
+    sites = hosts()
+    if not sites:
+        return "홈페이지 설정이 없어 점검할 수 없습니다.", []
+    try:
+        url, phone = target(page or "첫화면", sites[0])
+    except ValueError as e:
+        return str(e), []
+    taps = [str(t)[:120] for t in (taps or [])][:8] or (AUTO_TAPS[phone] if auto else [])
+    if not taps:
+        return "눌러 볼 버튼을 적어 주세요. 예: [\".btn_gnb\", \"코성형\"]", []
+    name = ("[휴대폰] " if phone else "") + urllib.parse.unquote(url.split("://", 1)[1])
+    lines, pics = [f"{name}를 열고 {wait:g}초 뒤 버튼을 눌러 봄 (보내는 요청은 모두 막음)"], []
+    tab, closers = Tab(phone), []      # closers: 팝업을 닫은 버튼. 다른 페이지에 갔다 돌아오면 다시 누른다
+    try:
+        tab.open(url, wait)
+        for q in taps:
+            info = tab.js(FIND_JS % json.dumps(q, ensure_ascii=False)) or {}
+            if not info.get("found"):
+                lines.append("- 닫을 팝업이 없음" if q == POPUP else f"- '{q}': 화면에서 찾지 못함")
+                continue
+            what = f"- '{'팝업 닫기' if q == POPUP else q}' → {info['tag']}" + (f" '{info['text']}'" if info.get("text") else "") + (f" ({info['found']}개 중 첫 번째)" if info["found"] > 1 else "")
+            problem = ("화면에 보이지 않음" if not info["visible"] else "화면 밖에 있음" if not info["inside"] else
+                       f"다른 요소({info['coveredBy']})에 가려 눌리지 않음" if info["covered"] else
+                       f"너무 작음({info['w']}x{info['h']}px)" if min(info["w"], info["h"]) < 20 else "")
+            href = info.get("href") or ""
+            small = problem.startswith("너무 작음")
+            if href.lower().startswith(("tel:", "sms:", "mailto:")):     # PC 크롬은 전화 앱을 찾다 멈추므로 누르는 대신 눌리는 상태인지 본다
+                lines.append(f"{what}: {href} 링크. " + (f"문제: {problem}" if problem and not small else
+                             "가려지지 않고 눌리는 상태. 휴대폰에서 누르면 이 번호로 전화(문자) 앱이 열린다" + (f". 참고: {problem}" if small else "")))
+                continue
+            if info.get("submit"):
+                lines.append(f"{what}: 상담·신청 양식 버튼이라 누르지 않음. " + (f"문제: {problem}" if problem else "눌리는 상태"))
+                continue
+            if problem and not small:
+                lines.append(f"{what}: 문제: {problem}. 누르지 않음")
+                continue
+            before = tab.js(STATE_JS) or {}
+            tab.loaded = False
+            tab.tap(info["x"], info["y"])
+            tab.idle(1.5)
+            after = tab.js(STATE_JS) or {}
+            moved = after.get("url") and after["url"].split("#")[0] != (before.get("url") or "").split("#")[0]      # #만 바뀐 것은 같은 페이지
+            if moved:
+                end = time.time() + 15
+                while not tab.loaded and time.time() < end:
+                    tab.idle(0.5)
+                tab.idle(1)
+                after = tab.js(STATE_JS) or after
+                res = (f"다른 페이지로 이동함: {urllib.parse.unquote(after['url'].split('?_gl=')[0])[:150]}"
+                       + (f" (제목: {after['title'][:50]})" if after.get("title") else " (제목 없음)"))
+            else:
+                d = (after.get("shown") or 0) - (before.get("shown") or 0)
+                if d < -3:
+                    closers.append(q)
+                res = (f"눌렀더니 화면에 요소 {d}개가 새로 나타남(메뉴나 창이 열린 것으로 보임)" if d > 3 else
+                       f"눌렀더니 화면에서 요소 {-d}개가 사라짐(닫힘)" if d < -3 else
+                       "눌렀지만 화면에 뚜렷한 변화가 없음(스크롤만 됐거나 반응 없음)")
+            lines.append(f"{what}: {res}" + (f". 참고: {problem}" if problem else ""))
+            if len(pics) < MAX_SHOTS:
+                pics.append((f"'{q}'를 누른 뒤 화면", tab.shot()))
+            if moved and q != taps[-1]:        # 다음 버튼은 처음 페이지에서 누른다
+                tab.new_page()
+                tab.open(before.get("url") or url, min(wait, 4))
+                for c in closers:
+                    again = tab.js(FIND_JS % json.dumps(c, ensure_ascii=False)) or {}
+                    if again.get("visible") and again.get("inside") and not again.get("covered"):
+                        tab.tap(again["x"], again["y"])
+                        tab.idle(1)
+                lines.append("  (처음 페이지로 돌아와 이어서 누름" + (", 팝업을 다시 닫음)" if closers else ")"))
+        if tab.blocked:
+            lines.append(f"막은 보내기 요청 {len(tab.blocked)}개(대부분 방문 통계·광고 집계라 홈페이지 동작에는 영향 없음): "
+                         + "; ".join(dict.fromkeys(b.split("?")[0] for b in tab.blocked))[:300])
+    except Exception as e:
+        lines.append(f"버튼 눌러 보기를 마치지 못했습니다: {e}")
+    finally:
+        tab.close()
+    lines.append("버튼은 이 PC의 크롬으로 눌러 본 결과다. 실제 휴대폰 기종에 따라 다를 수 있다.")
+    return "\n".join(lines), pics
+
+
 # ---------- AI에게 붙이는 전용 도구(MCP) ----------
 # 명령 실행 권한 없이 이 점검 하나만 쓰게 한다. 표준 입출력으로 한 줄에 JSON 하나씩 주고받는다
 TOOL = {"name": "site_check",
@@ -173,6 +498,16 @@ TOOL = {"name": "site_check",
                                      "또는 서버 파일 경로 \"mobile/nose/a.php\"(m 주소로 바꿔 휴대폰인 척 접속)"},
             "screenshot": {"type": "boolean", "description": "앞의 3개 페이지까지 화면을 그려 그림으로 받는다"},
             "wait_seconds": {"type": "number", "description": "화면을 그리기 전에 기다릴 초(기본 6, 최대 15). 가림 화면이나 팝업이 사라진 뒤를 보려면 늘린다"}}}}
+PRESS = {"name": "site_press",
+         "description": "사용자의 실제 홈페이지를 PC의 크롬으로 열어 버튼을 차례로 눌러 보고, 눌렀을 때 메뉴가 열리는지, 다른 페이지로 가는지, "
+                        "가려져서 안 눌리는지를 알려 주고 누른 뒤 화면 그림을 돌려준다. 안전을 위해 보내는 요청(상담 신청 등 POST)은 모두 막고, "
+                        "상담·신청 양식 버튼은 누르지 않고 입력란에 글자도 넣지 않는다. 카톡 등 다른 페이지로 가는 링크는 눌러서 넘어가는지 보고, 전화번호(tel:) 링크는 번호와 눌리는 상태를 본다. 같은 홈페이지 주소에서 시작한다.",
+         "inputSchema": {"type": "object", "properties": {
+             "page": {"type": "string", "description": "열 페이지. 예: \"모바일:첫화면\", \"첫화면\", \"mobile/nose/a.php\""},
+             "taps": {"type": "array", "items": {"type": "string"}, "maxItems": 8,
+                      "description": "차례로 누를 것. CSS 선택자(\".btn_gnb\", \"a[href^='tel:']\")나 화면에 보이는 글자(\"코성형\"). "
+                                     "비우면 메뉴 버튼(.btn_gnb)과 전화 링크를 알아서 본다"},
+             "wait_seconds": {"type": "number", "description": "페이지를 연 뒤 누르기 전에 기다릴 초(기본 6, 최대 15)"}}, "required": ["page"]}}
 
 
 def serve():
@@ -188,7 +523,19 @@ def serve():
             out = {"result": {"protocolVersion": (msg.get("params") or {}).get("protocolVersion", "2024-11-05"),
                               "capabilities": {"tools": {}}, "serverInfo": {"name": "site", "version": "2"}}}
         elif method == "tools/list":
-            out = {"result": {"tools": [TOOL]}}
+            out = {"result": {"tools": [TOOL, PRESS]}}
+        elif method == "tools/call" and (msg.get("params") or {}).get("name") == PRESS["name"]:
+            a = msg["params"].get("arguments") or {}
+            try:
+                wait = min(15.0, max(0.0, float(a.get("wait_seconds") or 6)))
+            except (TypeError, ValueError):
+                wait = 6.0
+            taps = a.get("taps") or []
+            text, pics = press(str(a.get("page") or "첫화면"), taps if isinstance(taps, list) else [taps], wait, auto=True)
+            content = [{"type": "text", "text": text}]
+            for label, png in pics:
+                content += [{"type": "text", "text": label}, {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}]
+            out = {"result": {"content": content, "isError": False}}
         elif method == "tools/call" and (msg.get("params") or {}).get("name") == TOOL["name"]:
             a = msg["params"].get("arguments") or {}
             paths = a.get("paths") or []
@@ -215,6 +562,14 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args == ["--mcp"]:
         serve()
+        sys.exit(0)
+    if args[:1] == ["--눌러보기"]:          # python site_check.py --눌러보기 모바일:첫화면 .btn_gnb 코성형
+        text, pics = press(args[1] if len(args) > 1 else "첫화면", args[2:], auto=True)
+        print(text)
+        for i, (label, png) in enumerate(pics, 1):
+            f = Path(tempfile.gettempdir()) / f"홈페이지눌러보기_{i}.png"
+            f.write_bytes(png)
+            print(f"{label}: {f}")
         sys.exit(0)
     draw = "--화면" in args
     text, bad, pics = check([x for x in args if x != "--화면"], MAX_SHOTS if draw else 0)

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.10.2"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.10.3"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -377,7 +377,7 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
     if ai == "claude":      # 개인 설정의 허용 목록(다른 폴더 읽기 등)은 불러오지 않는다
         tools = "Read,Glob,Grep,WebSearch" + (",Edit,Write" if work else "")
         site = ["--mcp-config", json.dumps({"mcpServers": {"site": site_tool()}})] if check else []     # 명령 실행 없이 홈페이지 점검만
-        return [exe, "-p", "--tools", tools, "--allowedTools", "WebSearch" + (",mcp__site__site_check" if check else ""), *site,
+        return [exe, "-p", "--tools", tools, "--allowedTools", "WebSearch" + (",mcp__site__site_check,mcp__site__site_press" if check else ""), *site,
                 "--setting-sources", "project",
                 "--permission-mode", "acceptEdits" if work else "default",
                 "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--include-partial-messages", *m,
@@ -393,7 +393,7 @@ def build_cmd(ai, exe, model, effort, prompt, folder, work=False, commands=False
         commands = commands and work
         # 홈페이지 점검 도구는 안티그래비티 전체 설정에 'site'로 등록해 둔다(agy mcp add). 실행마다 붙이는 설정이 없어서다
         rule = {"allow": [f"{'write_file' if work else 'read_file'}({folder.as_posix()})"] + (["command(*)"] if commands else [])
-                + (["mcp(site/site_check)"] if check else []),
+                + (["mcp(site/site_check)", "mcp(site/site_press)"] if check else []),
                 "deny": ([] if commands else ["command(*)"]) + ([] if work else ["write_file(*)"])}
         m = ["--model", f"{model}-{effort}" if effort else model] if model else []
         return [exe, "--mode", "accept-edits" if work else "plan", "--sandbox", "--disable-slash-commands",
@@ -419,7 +419,7 @@ def work_rule(ai_id, work, folder, commands=False):
         return "파일은 수정하지 말고 답변 본문에 결과를 전부 적는다." + place
     if ai_id not in WORKERS:
         return "지금은 작업 모드지만 너는 파일을 고칠 수 없다. 필요한 조사 결과와 내용을 답변 본문에 전부 적는다."
-    can = ("명령 실행은 할 수 없으니 실행이나 시험이 필요하면 코덱스에게 부탁하라고 적는다. 다만 홈페이지가 잘 열리는지는 site_check 도구가 있으면 그것으로 직접 점검한다."
+    can = ("명령 실행은 할 수 없으니 실행이나 시험이 필요하면 코덱스에게 부탁하라고 적는다. 다만 홈페이지가 잘 열리는지는 site_check 도구, 버튼이 눌리는지는 site_press 도구가 있으면 그것으로 직접 점검한다."
            if ai_id != "codex" and not commands
            else "필요하면 명령을 실행해 결과를 시험한다.")
     return ("지금은 작업 모드다. 부탁받은 파일을 현재 폴더 안에 실제로 만들거나 고친다. 현재 폴더 밖은 건드리지 않고, "
@@ -2058,7 +2058,11 @@ def site_note(room, ai_id=""):
     if ai_id in ("claude", "agy"):
         text += (" 실제 홈페이지가 잘 열리는지는 site_check 도구로 점검한다. PC는 '첫화면', 'nose/deviated.php'처럼, 모바일(m 주소)은 '모바일:첫화면'이나 "
                  "서버 파일 경로 'mobile/…'로 적는다. 상태 코드, 제목, 전화 링크 수, 메뉴 유무, PHP 오류 문구를 알려 주고, screenshot을 켜면 화면을 그려 그림으로 보여 준다. "
-                 "버튼을 실제로 눌러 보지는 못하니 그 부분은 사용자에게 휴대폰으로 확인을 부탁한다. "
+                 "버튼이 눌리는지는 site_press 도구로 본다. page에 페이지를, taps에 누를 것을 차례로 적는다(CSS 선택자나 화면에 보이는 글자). "
+                 "누를 때마다 메뉴가 열렸는지, 다른 페이지로 갔는지, 다른 것에 가려 안 눌리는지를 알려 주고 누른 뒤 화면 그림을 준다. "
+                 "taps를 비우면 팝업 닫기, 전화, 카톡, 메뉴 버튼 순서로 알아서 본다. 메뉴를 연 채로 다른 버튼을 누르면 메뉴에 가리니 메뉴는 마지막에 누른다. 첫 화면에 팝업이 떠 있으면 먼저 팝업 닫기 버튼을 누르도록 적는다. "
+                 "전화·카톡 버튼은 눌러서 넘어가는지 보면 되지만, 상담 신청 양식은 사용자가 원하지 않으니 입력하거나 신청 버튼을 누르려 하지 않는다"
+                 "(도구도 양식 버튼은 누르지 않고 보내는 요청을 모두 막는다). "
                  "올리기 전에는 서버에 고치기 전 내용이 있으니, 고친 페이지의 점검은 올린 뒤에 한다. 점검을 코덱스에게 부탁하지 않는다.")
     if c.get("check"):
         k = c["check"]
