@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.9.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.9.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1372,7 +1372,7 @@ def api_state():
             last = re.sub(r"^\s*\[요약\]\s*|^\s*\**핵심\s*[:：]\s*\**\s*", "", last)[:60]     # 미리보기에는 표시용 머리말을 뺀다
             rooms.append({k: r[k] for k in ("id", "title", "kind", "ai", "updated")} 
                          | {"last": last, "busy": busy(r), "members": room_members(r), "goal": r.get("goal", ""),
-                            "pinned": bool(r.get("pinned")), "folder": r.get("folder", ""), "commands": bool(r.get("commands")), "site": site_brief(r)})
+                            "pinned": bool(r.get("pinned")), "folder": r.get("folder", ""), "commands": bool(r.get("commands")), **({"site": site_brief(r)} if OWNER else {})})
     rooms.sort(key=lambda r: (not r["pinned"], -r["updated"]))
     return {"members": members, "rooms": rooms, "version": VERSION, "owner": OWNER,
             "update": update["latest"] if update["latest"] and ver(update["latest"]) > ver(VERSION) else ""}
@@ -1987,7 +1987,9 @@ def site_count(r):
 
 
 def site_brief(r):
-    """방 목록과 함께 자주 보내는 요약"""
+    """방 목록과 함께 자주 보내는 요약. 팀원 PC에는 아무것도 알리지 않는다"""
+    if not OWNER:
+        return None
     on = (SITES / r["id"] / "config.json").exists()
     p = (site_jobs.get(r["id"]) or {}).get("progress")
     return {"on": on, "waiting": site_count(r) if on else 0, "running": site_running(r["id"]),
@@ -1996,7 +1998,7 @@ def site_brief(r):
 
 def site_note(room):
     """홈페이지가 연결된 방에서 AI에게 알려 줄 규칙"""
-    c = site_conf(room["id"])
+    c = site_conf(room["id"]) if OWNER else None
     if not c:
         return ""
     if not (WORK / room["folder"] / site_ftp.EDIT).is_dir():
@@ -2298,7 +2300,7 @@ def auto_put(rid):
             r = load_room(rid)
         except ValueError:
             return
-        c = site_conf(rid)
+        c = site_conf(rid) if OWNER else None
         if not c or not c.get("auto") or busy(r) or site_running(rid) or r["kind"] != "group":
             return
         ask = next((m for m in reversed(r["messages"]) if m["who"] == "user" and not m.get("during")), None)
@@ -2431,6 +2433,8 @@ class Handler(BaseHTTPRequestHandler):
                 data, ctype = room_file(rid, unquote(rel))
                 return self.reply(200, data, ctype)
             if self.path.startswith("/api/site/"):
+                if not OWNER:
+                    return self.reply(403, {"error": "이 PC에서는 쓰지 않는 기능입니다"})
                 return self.reply(200, api_site(self.path[len("/api/site/"):]))
             if self.path.startswith("/api/room/"):
                 u = urlsplit(self.path)
@@ -2465,7 +2469,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": str(e)})
         fn = POSTS.get(self.path)
         if self.path.startswith("/api/site/") and not OWNER:
-            return self.reply(403, {"error": "이 PC에서는 홈페이지 기능을 쓰지 않습니다"})
+            return self.reply(403, {"error": "이 PC에서는 쓰지 않는 기능입니다"})
         if not fn:
             return self.reply(404, {"error": "없는 주소"})
         try:
