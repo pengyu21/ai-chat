@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.6.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.6.2"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AICHAT_DATA", BASE / "data"))
 ROOMS = DATA / "rooms"

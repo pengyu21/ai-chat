@@ -3,6 +3,8 @@
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Ver = (Select-String -Path "$Here\server.py" -Pattern '^VERSION = "([\d.]+)"' | Select-Object -First 1).Matches.Groups[1].Value   # 버전은 server.py에서 읽는다
+$Host.UI.RawUI.WindowTitle = "AI 통합채팅 $Ver 설치"
 $Home_ = $env:USERPROFILE
 
 function Say($t, $c = "Gray") { Write-Host $t -ForegroundColor $c }
@@ -53,7 +55,7 @@ function Find-Pythonw {
 
 Clear-Host
 Say "==============================================" Cyan
-Say "   AI 통합채팅 설치" Cyan
+Say "   AI 통합채팅 설치   (버전 $Ver)" Cyan
 Say "   클로드, 코덱스, 안티그래비티와 한 화면에서 대화" Cyan
 Say "==============================================" Cyan
 Say ""
@@ -135,6 +137,6 @@ foreach ($dir in $targets) {
 }
 Say "  바탕화면과 시작 메뉴에 'AI 통합채팅'을 만들었습니다." Green
 Say ""
-Say "설치가 끝났습니다. 지금 실행합니다." Cyan
+Say "버전 $Ver 설치가 끝났습니다. 지금 실행합니다." Cyan
 Start-Process -FilePath $pyw -ArgumentList "`"$Here\server.py`"" -WorkingDirectory $Here
 Start-Sleep 2
