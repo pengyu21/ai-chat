@@ -64,6 +64,15 @@ header{display:flex;align-items:center;gap:8px;padding:14px 26px;background:var(
 .under{font-size:12.5px;color:var(--onsky);margin-top:3px;display:flex;gap:2px;align-items:center}
 .cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:14px;overflow-x:auto;align-items:start;padding-bottom:8px}.cols .ans{display:block;margin:0}.cols .ans>.av{display:none}.cols .col{max-width:none}.cols .bub{width:auto;border-top:4px solid var(--c);border-radius:5px 5px 18px 18px}
 .council{background:var(--card);border-radius:22px;padding:16px 18px 2px}.council .bar{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}.council .bar>b{font-size:17px;margin-right:4px}.council .bub{background:var(--soft)}.council .name span,.council .under{color:var(--sub)}
+.pin{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 14px;padding:9px 14px;border-radius:14px;background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(8px);box-shadow:0 3px 12px #0b162324;font-size:13.5px;font-weight:600;text-align:left;border-left:5px solid var(--me)}
+.pin i{font-style:normal}.pin span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pin em{flex:none;font-style:normal;font-size:12px;font-weight:600;color:var(--sub);background:var(--soft);border-radius:8px;padding:2px 8px}
+.recap{background:var(--card);border-radius:18px;padding:14px 18px 12px;margin:0 0 14px;box-shadow:0 0 0 2px var(--ink) inset}.recap .rh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.recap .rh b{font-size:16px}.recap .rh small{color:var(--sub);font-size:12.5px}.recap .rh .bare{margin-left:auto}
+.recap dl{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;margin:0;font-size:14.5px;line-height:1.55}.recap dt{font-weight:700;font-size:12.5px;padding:2px 9px;border-radius:8px;height:fit-content;white-space:nowrap;background:var(--soft)}.recap dd{margin:0}
+.recap dt[data-k="0"]{background:var(--ink);color:var(--card)}.recap dt[data-k="2"]{background:#fde8d8;color:#8a3b12}.recap dt[data-k="3"]{background:#dfeafe;color:#1d4fb8}
+.recap.wait,.recap.ask1{box-shadow:none;border:1.5px dashed var(--line);display:flex;align-items:center;gap:12px;font-size:14px}.recap.wait small{color:var(--sub)}.recap.ask1 span{flex:1;color:var(--sub)}.recap.ask1 button{background:var(--ink);color:#fff}
+.gist{font-weight:700;font-size:15px;line-height:1.5;margin:0 0 9px;padding:0 0 9px;border-bottom:1px dashed color-mix(in srgb,var(--c) 45%,transparent)}.gist::before{content:"핵심";display:inline-block;font-size:11.5px;font-weight:700;color:#fff;background:var(--c);border-radius:6px;padding:1px 6px;margin-right:7px;vertical-align:2px}
+.tabs1{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px}.tabs1 button{display:flex;align-items:center;gap:8px;text-align:left;flex:1 1 0;min-width:150px;padding:8px 10px;border-radius:14px;background:var(--soft);border:2px solid transparent}.tabs1 button[aria-selected="true"]{background:var(--card);border-color:var(--c)}
+.tabs1 span{display:flex;flex-direction:column;min-width:0}.tabs1 b{font-size:13.5px}.tabs1 small{font-size:12px;color:var(--sub);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs1+.ans>.av{display:none}.tabs1+.ans .col{max-width:none}
 .fold .text{max-height:300px;overflow:hidden;mask-image:linear-gradient(#000 75%,#0000)}.more{margin-top:8px}.bub .more{background:var(--soft)}.council .bub .more{background:var(--card)}
 .text{overflow-wrap:anywhere}.text.err{color:var(--err);white-space:pre-wrap}.text.wait{color:var(--sub);display:flex;gap:10px;align-items:center}
 .dots{display:inline-flex;gap:4px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--c);animation:d 1.2s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}@keyframes d{0%,60%,100%{opacity:.25}30%{opacity:1}}
@@ -238,20 +247,46 @@ function drawSide(){
 // 질문 하나와 그에 대한 답변들을 한 묶음으로 본다
 function rounds(){const R=[];for(const m of room.messages)m.who==='user'?R.push({ask:m,ans:[]}):R.length?R.at(-1).ans.push(m):R.push({ans:[m]});return R}
 function quoteOf(id){const q=id&&room.messages.find(m=>m.id===id);return q?`<div class="quote" style="--c:var(--${q.who==='user'?'me':q.who})">${q.who==='user'?'나':esc(ai(q.who).name)}: ${esc(flat(q.text).slice(0,140))}</div>`:''}
-function drawAns(m){const a=ai(m.who),fold=m.status==='done'&&m.text.length>1200&&m.round!==newest&&!open[m.id];let b;
+// 답 첫 줄의 '핵심:'은 떼어 제목처럼 보여 준다
+function gistOf(t){const m=(t||'').match(/^\s*(?:\*\*)?핵심\s*[:：]\s*(?:\*\*)?\s*(.+?)\s*(?:\*\*)?\s*(?:\n|$)/);return m?{gist:m[1].replace(/\*\*/g,'').trim(),rest:t.slice(m[0].length).replace(/^\s+/,'')}:{gist:'',rest:t||''}}
+// '결론: …' 같은 요약 줄들. 회의 결론의 [요약] 블록과 요약 버튼의 결과가 같은 형식이다
+const SUMROWS=['결론','합의한 점','의견이 갈린 점','사용자가 할 일'];
+function rowsOf(t){const rows=[];for(const l of (t||'').split('\n')){const x=l.match(/^\s*[-*]?\s*\**(결론|합의한 점|의견이 갈린 점|사용자가 할 일)\**\s*[:：]\s*(.*)$/);if(x)rows.push([x[1],x[2].replace(/\*\*/g,'').trim()||'없음'])}return rows}
+function sumOf(t){const m=(t||'').match(/\[요약\]([\s\S]*?)(?:\[요약 끝\]|$)/);if(!m)return null;const rows=rowsOf(m[1]);return rows.length?{rows,rest:(t.slice(0,m.index)+t.slice(m.index+m[0].length)).replace(/^\s+/,'')}:null}
+function drawAns(m,compact){const a=ai(m.who);let txt=m.text||'',gist='';
+  if(m.stage==='final'){const x=sumOf(txt);if(x)txt=x.rest}else if(m.status==='done'){const g=gistOf(txt);gist=g.gist;txt=g.rest}
+  const fold=m.status==='done'&&txt.length>1200&&(compact||m.round!==newest)&&!open[m.id];let b;
   if(m.status==='manual')b=`<div class="text">피클은 자동 연결이 없어 직접 옮겨야 합니다. 아래 버튼을 누른 뒤 피클에 붙여넣고, 답을 여기에 붙여넣어 주세요.<pre class="req">${esc(m.request)}</pre><button class="pri" data-pickle="${m.id}">복사하고 피클 앱 열기</button><textarea data-paste="${m.id}" placeholder="피클의 답변 붙여넣기">${esc(drafts[m.id]||'')}</textarea><button class="pri" data-manual="${m.id}">답변 등록</button></div>`;
   else if(m.status==='queued')b='<div class="text wait">차례를 기다리는 중</div>';
   else if(m.status==='running')b=`<div class="prog" data-live="${m.id}"></div><div class="text wait"><span class="dots" role="img" aria-label="답변 작성 중"><i></i><i></i><i></i></span><span data-since="${m.started}"></span></div>`;
   else if(m.status==='error')b=`${m.partial?`<div class="text half">${md(m.partial)}</div>`:''}<div class="text err">${esc(m.text)}${m.partial?' 위는 멈추기 전까지 쓴 글입니다.':''}</div>`;
-  else b=`<div class="text">${md(m.text)}</div>${fold?`<button class="more" data-open="${m.id}">전체 보기</button>`:''}`;
+  else b=`${gist?`<div class="gist">${esc(gist)}</div>`:''}<div class="text">${md(txt)}</div>${fold?`<button class="more" data-open="${m.id}">전체 보기</button>`:''}`;
   return `<article class="ans" data-mid="${m.id}" style="--c:var(--${m.who})">${av(m.who,a.name[0])}<div class="col"><div class="name">${esc(a.name)}${m.label?`<span>의견 ${m.label}</span>`:''}${m.tag?`<span>${esc(m.tag)}</span>`:''}${m.model?`<span class="used" title="이 답을 쓴 모델">${esc(m.model)}</span>`:''}</div><div class="bub ${fold?'fold':''}">${b}${m.files?`<div class="files">${m.files.length?esc('이 방의 폴더에서 바뀐 파일\n'+m.files.join('\n')):'바뀐 파일 없음'}</div>`:''}</div>${m.status==='done'?`<div class="under">${m.seconds?`${m.seconds}초 걸림`:''}<button class="bare" data-reply="${m.id}">답장</button><button class="bare" data-copy="${m.id}">복사</button></div>`:''}</div></article>`}
 function drawRound(r){const u=r.ask,council=r.ans.some(m=>m.stage);let list=r.ans,bar='';
   if(council){const now=Object.keys(STAGES).find(s=>r.ans.some(m=>m.stage===s&&LIVE.includes(m.status))),tab=tabs[u.id]||now||'final';list=r.ans.filter(m=>m.stage===tab);
     bar=`<b>회의</b><span class="seg" role="group" aria-label="회의 단계">${Object.entries(STAGES).map(([k,n],i)=>`<button data-tab="${k}" data-of="${u.id}" aria-pressed="${k===tab}">${i+1}. ${n}${k===now?' 중':''}</button>`).join('')}</span>`}
   const led=u?.lead;if(led){const n=room.messages.filter(m=>list[0]&&m.round===list[0].round&&ran(m)).length,on=list.some(m=>LIVE.includes(m.status)),last=list.at(-1);bar=`<b>팀장 모드</b><span class="plan">실행 ${n}/${RUNS}</span><span>${on?esc(ai(last.who).name)+' 차례':last?.tag==='최종 보고'?'끝남':'중단됨'}</span>`}
-  const many=list.length>1&&!led,wide=many&&view==='cols'&&!tight(),to=[...new Set(r.ans.map(m=>ai(m.who).name))].join(', ');
-  if(many)bar+=`<span class="sp"></span><span class="seg" role="group" aria-label="답변 보기 방식"><button data-view="list" aria-pressed="${!wide}">이어 보기</button><button data-view="cols" aria-pressed="${wide}">나란히</button></span>`;
-  return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div>${attOf(u)}<div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}<div class="${wide?'cols':''}">${list.map(drawAns).join('')}</div></div></section>`}
+  const many=list.length>1&&!led,to=[...new Set(r.ans.map(m=>ai(m.who).name))].join(', ');
+  // 나란히 볼 자리가 모자라면 AI별 탭으로 보여 준다
+  const how=!many?'list':view==='list'?'list':view==='tabs'||logW()<list.length*300+80?'tabs':'cols',wide=how==='cols';
+  if(many)bar+=`<span class="sp"></span><span class="seg" role="group" aria-label="답변 보기 방식"><button data-view="list" aria-pressed="${how==='list'}">이어 보기</button><button data-view="cols" aria-pressed="${how==='cols'}">나란히</button><button data-view="tabs" aria-pressed="${how==='tabs'}">AI별</button></span>`;
+  let body;
+  if(how==='tabs'){const sel=list.find(m=>m.id===one[u?.id])||list.find(m=>LIVE.includes(m.status))||list[0];
+    body=`<div class="tabs1" role="tablist">${list.map(m=>{const g=m.status==='done'?gistOf(m.text).gist:'';return `<button role="tab" data-one="${m.id}" data-of="${u?.id}" aria-selected="${m===sel}" style="--c:var(--${m.who})">${av(m.who,ai(m.who).name[0],'s')}<span><b>${esc(ai(m.who).name)}${m.label?` · 의견 ${m.label}`:''}</b><small>${LIVE.includes(m.status)?'답변 중…':esc(g||(m.status==='done'?'답변 완료':'답하지 못함'))}</small></span></button>`}).join('')}</div>${drawAns(sel,true)}`}
+  else body=`<div class="${wide?'cols':''}">${list.map(m=>drawAns(m,wide)).join('')}</div>`;
+  // 한눈에 보는 요약: 회의는 결론의 [요약], 그 밖에는 요약 버튼의 결과
+  const fin=council&&r.ans.find(m=>m.stage==='final'&&m.status==='done'),fs=fin&&sumOf(fin.text),us=u?.summary,done=r.ans.filter(m=>m.status==='done'&&m.who!=='user');
+  let recap='';
+  if(fs)recap=card('회의 요약',fs.rows,`정리: ${ai(fin.who).name}`);
+  else if(us?.status==='done')recap=card('답변 요약',rowsOf(us.text),`요약: ${ai(us.by).name} · ${clock(us.time)}`,u.id);
+  else if(us?.status==='running')recap=`<div class="recap wait"><b>요약하는 중…</b><small>${esc(ai(us.by).name)} 쪽에서 답들을 정리하고 있습니다</small></div>`;
+  else if(!council&&!led&&done.length>1&&!r.ans.some(m=>LIVE.includes(m.status)))recap=`<div class="recap ask1"><span>${us?.status==='error'?`요약하지 못했습니다: ${esc(us.error||'')}`:`답 ${done.length}개를 한눈에 비교해 볼까요?`}</span><button data-sum="${u.id}">${us?.status==='error'?'다시 요약':'요약하기'}</button></div>`;
+  // 내 질문을 위에 붙여 두는 띠. 긴 답을 내려 읽어도 무엇을 물었는지 보인다
+  const live=r.ans.some(m=>LIVE.includes(m.status)),stageNow=council&&Object.keys(STAGES).find(s=>r.ans.some(m=>m.stage===s&&LIVE.includes(m.status)));
+  const pin=u&&(many||council||led||r.ans.some(m=>(m.text||'').length>1500))?`<button class="pin" data-jump="${u.id}" title="눌러서 질문으로 이동"><i aria-hidden="true">📌</i><span>${esc(u.text.split('\n')[0])}</span><em>${council?'회의':led?'팀장 모드':esc(to)}${live?` · ${stageNow?STAGES[stageNow]+' 중':'답변 중'}`:' · 끝남'}</em></button>`:'';
+  return `<section class="round ${wide?'wide':''}">${u?`<div class="ask" data-mid="${u.id}">${quoteOf(u.reply_to)}<div class="b">${esc(u.text)}</div>${attOf(u)}<div class="meta">${u.lead?'팀장 모드로, ':(room.kind==='group'&&to?`${esc(to)}에게, `:'')+(u.work?'작업 모드로, ':'')}${clock(u.time)}<button class="bare" data-copy="${u.id}">복사</button></div></div>`:''}${pin}${recap}<div class="${council||led?'council':''}">${bar?`<div class="bar">${bar}</div>`:''}${body}</div></section>`}
+function card(title,rows,by,again){return `<div class="recap"><div class="rh"><b>🧾 ${title}</b><small>${esc(by)}</small>${again?`<button class="bare" data-sum="${again}">다시 요약</button>`:''}</div><dl>${rows.map(([k,v])=>`<dt data-k="${SUMROWS.indexOf(k)}">${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`}
+let one={};const logW=()=>$('#log').clientWidth||900;
 function emptyText(dm){
   if(dm)return dm.ready?`<h3>${esc(dm.name)}와 1:1 대화</h3><p>${esc(dm.role)}</p>`:dm.needLogin?LOGIN:'<h3>설치가 필요합니다</h3><p>이 AI는 아직 이 PC에 설치되어 있지 않습니다.</p>';
   const ways=[['lead','클로드 팀장에게 맡기기','할 일만 적으면 클로드가 만들고 마무리까지 합니다. 코덱스는 실행이 꼭 필요할 때만 부릅니다. 프로그램이나 파일을 만들 때 좋습니다.'],['sequence','차례로 이어 가기','앞 사람의 답을 보고 다음 사람이 이어서 답합니다. 조사하고, 쓰고, 검수받을 때 좋습니다.'],['parallel','각자 답 받기','서로 보지 않고 동시에 답합니다. 여러 시안을 나란히 비교할 때 좋습니다.'],['council','회의로 결정하기','각자 의견을 내고 서로 검토한 뒤 결론 하나로 모읍니다. 중요한 결정에 좋습니다.']];
@@ -267,7 +302,7 @@ function drawLive(){const el=$('#log'),stick=el.scrollHeight-el.scrollTop-el.cli
     put(e,(v.steps.length?`<ol class="steps">${more>0?`<li>앞서 한 일 ${more}가지</li>`:''}${v.steps.map((t,i)=>`<li ${i===v.steps.length-1?'class="now"':''}>${esc(t)}</li>`).join('')}</ol>`:'')+(v.text?`<div class="text">${md(v.text)}</div>`:v.steps.length?'':'<div class="text wait">생각하는 중</div>'))});
   if(stick)el.scrollTop=el.scrollHeight}
 function drawLog(){
-  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,tight(),room.messages.map(({live,...m})=>m),dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,S.members.length]);if(key===lastKey)return drawLive();
+  const dm=room.kind==='dm'&&ai(room.ai),key=JSON.stringify([room.id,tight(),room.messages.map(({live,...m})=>m),dm&&[dm.role,dm.ready,dm.needLogin],tabs,view,open,one,Math.round(logW()/150),S.members.length]);if(key===lastKey)return drawLive();
   const el=$('#log'),stick=!lastKey.startsWith('["'+room.id+'"')||el.scrollHeight-el.scrollTop-el.clientHeight<120,top=el.scrollTop;
   document.querySelectorAll('[data-paste]').forEach(t=>drafts[t.dataset.paste]=t.value); // 붙여넣던 글 보관
   lastKey=key;let prev='';newest=room.messages.findLast(m=>m.who==='user'&&!m.during)?.id;
@@ -517,6 +552,8 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(d.open){open[d.open]=1;drawLog()}
   else if(d.view){view=keep.view=d.view;if(view==='cols'&&tight())widenNotes(920);drawLog()}
   else if(d.tab){tabs[d.of]=d.tab;drawLog()}
+  else if(d.one){one[d.of]=d.one;drawLog()}
+  else if(d.sum){b.disabled=true;await api('/api/summarize',{room:cur,round:d.sum});await refresh()}
   else if(d.reply){reply=d.reply;const q=room.messages.find(m=>m.id===reply);once=room.kind==='group'&&info().members.includes(q.who)?[q.who]:null;drawCall();t.focus()}
   else if(b.id==='fold'){folded=!folded;keep.folded=folded?'1':'0';drawSide();$('#fold').focus()}
   else if(b.id==='shut'){$('#toggle').onclick();$('#toggle').focus()}
