@@ -460,8 +460,13 @@ async function loadSite(){
   clearTimeout(siteTimer);const id=siteRoom,d=await api('/api/site/'+id);if(id!==siteRoom||!sd.open)return;
   const ended=site?.job?.running&&!d.job?.running;site=d;if(!d.on)siteForm=true;drawSite();
   if(d.job?.running)siteTimer=setTimeout(siteTry(loadSite),700);if(ended)await refresh()}
-const siteTry=f=>async(...a)=>{try{siteMsg='';await f(...a)}catch(e){siteMsg=e.message;if(site)drawSite();else{$('#siteBody')._h='';put($('#siteBody'),`<div class="state bad" role="alert">${esc(siteMsg)}</div>`)}}};
-async function openSite(){siteRoom=cur;site=null;siteForm=false;siteMsg='';put($('#siteBody'),'<div class="state" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>홈페이지 상태를 확인하는 중</div>');$('#siteAt').textContent='';sd.showModal();await siteTry(loadSite)()}
+const siteTry=f=>async(...a)=>{try{siteMsg='';await f(...a)}catch(e){siteMsg=e.message;try{if(site){drawSite();return}}catch(e2){siteMsg+=' / 화면 오류: '+e2.message}$('#siteBody')._h='';put($('#siteBody'),`<div class="state bad" role="alert">${esc(siteMsg)}<div class="acts"><button data-s="reload">다시 확인</button></div></div>`)}};
+let siteWait;
+function siteLoading(){const t0=Date.now(),draw=()=>{const sec=Math.floor((Date.now()-t0)/1000);if(!sd.open||site){clearInterval(siteWait);return}
+  put($('#siteBody'),`<div class="state" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>홈페이지 상태를 확인하는 중 <small>(${sec}초)</small><p>서버에 이 방의 홈페이지 정보(접속 설정, 진행 중인 작업, 올릴 파일 수)를 물어보고 답을 기다리는 중입니다.</p>${sec>=10?'<p>보통 1초 안에 끝납니다. 10초가 넘으면 채팅 프로그램(서버)이 다른 일로 바쁘거나 멈춘 것일 수 있습니다. 창을 닫았다 다시 열어 보세요.</p>':''}</div>`)};
+  clearInterval(siteWait);draw();siteWait=setInterval(draw,1000)}
+async function openSite(){siteRoom=cur;site=null;siteForm=false;siteMsg='';$('#siteAt').textContent='';sd.showModal();siteLoading();
+  try{await siteTry(loadSite)()}finally{clearInterval(siteWait)}}
 async function siteRun(action,more={}){await api('/api/site/run',{room:siteRoom,action,...more});await loadSite()}
 function formHtml(){const f=site.on?site:site.found||{host:'',port:21,user:'',ssl:true,base:''},has=site.on&&site.hasPassword||site.found?.password;
   return `${site.found?`<div class="state">방 폴더의 접속정보.json에서 가져왔습니다. 내용을 확인하고 저장하세요.${site.found.password?'<p>저장하면 비밀번호는 암호화해서 방 폴더 밖에 저장하고, 그 파일과 자동 백업에서는 지웁니다.</p>':''}</div>`:site.on?'':'<div class="state">파일질라에 적던 접속 정보를 한 번만 입력하면, 이 창에서 홈페이지를 받고 올릴 수 있습니다.</div>'}
@@ -480,7 +485,7 @@ function jobHtml(j){
   if(j.action==='choose')return `<div class="state"><b>어느 폴더를 받을까요?</b><p>첫 화면 파일은 항상 받습니다. 옛 사본이나 관리용으로 보이는 폴더는 꺼 두었습니다. 고칠 페이지가 든 폴더만 켜면 더 빠릅니다.</p><div class="pickdirs">${j.choices.map(x=>`<label class="ck"><input type="checkbox" name="sd" value="${esc(x.name)}" ${x.on?'checked':''}>${esc(x.name)}</label>`).join('')}</div><div class="acts"><button class="pri" data-s="get">고른 폴더 내려받기</button><button data-s="none">모두 끄기</button><button data-s="clear">취소</button></div></div>`;
   if(j.action==='preview')return `<div class="state"><b>아래 ${j.items.length}개 파일을 실제 홈페이지에 올릴까요?</b><ul class="sfiles">${j.items.map(x=>`<li><span>${esc(x.path)}</span><small class="${x.shrunk?'warn':''}">${x.isNew?`새 파일, ${x.plus}줄`:`${x.plus}줄 추가, ${x.minus}줄 삭제`}${x.shrunk?'. 절반 넘게 줄었으니 확인하세요':''}</small></li>`).join('')}</ul><p>지금 서버에 있는 파일을 먼저 보관하므로 4번으로 되돌릴 수 있습니다.</p><div class="acts"><button class="pri" data-s="put">홈페이지에 올리기</button><button data-s="clear">취소</button></div></div>`;
   if(j.action==='undo_preview')return `<div class="state"><b>${day(j.time)} ${clock(j.time)}에 올린 ${j.items.length}개 파일을 되돌릴까요?</b><ul class="sfiles">${j.items.map(x=>`<li><span>${esc(x.path)}</span><small class="${x.changed?'warn':''}">${x.isNew?'새로 올린 파일이라 삭제':'올리기 전 내용으로'}${x.changed?'. 그 뒤 서버에서 또 바뀐 내용은 사라집니다':''}</small></li>`).join('')}</ul><div class="acts"><button class="pri" data-s="undo">되돌리기</button><button data-s="clear">취소</button></div></div>`;
-  const tail={get:`코드 파일 ${j.count}개를 받았습니다.${j.skipped?` 사진, 자료, 비밀번호가 든 파일 등 ${j.skipped}개 항목은 안전을 위해 받지 않았습니다.`:''} 이제 3번에서 고칠 내용을 채팅으로 부탁하세요.`,put:`${j.files?.length}개 파일을 올리고, 다시 받아 같은지 확인했습니다. 홈페이지를 새로 고쳐 확인하고, 이상하면 4번을 누르세요.`,undo:`${j.files?.length}개 파일을 올리기 전으로 돌렸습니다. 고친 내용은 이 방에 남아 있어 다시 다듬어 올릴 수 있습니다.`}[j.action]+(j.mirror&&tail?' '+j.mirror:'');
+  const done={get:`코드 파일 ${j.count}개를 받았습니다.${j.skipped?` 사진, 자료, 비밀번호가 든 파일 등 ${j.skipped}개 항목은 안전을 위해 받지 않았습니다.`:''} 이제 3번에서 고칠 내용을 채팅으로 부탁하세요.`,put:`${j.files?.length}개 파일을 올리고, 다시 받아 같은지 확인했습니다. 홈페이지를 새로 고쳐 확인하고, 이상하면 4번을 누르세요.`,undo:`${j.files?.length}개 파일을 올리기 전으로 돌렸습니다. 고친 내용은 이 방에 남아 있어 다시 다듬어 올릴 수 있습니다.`}[j.action],tail=done&&(j.mirror?done+' '+j.mirror:done);
   return `<div class="state good" role="status"><b>${JOBS[j.action]}</b>${tail?`<p>${tail}</p>`:''}</div>`}
 function drawSite(){
   $('#siteSet').hidden=siteForm;$('#siteAt').textContent=site.on?`${site.user}@${site.host}${site.base?' / '+site.base:''}`:'아직 연결하지 않았습니다';
@@ -506,6 +511,7 @@ sd.addEventListener('click',siteTry(async e=>{const b=e.target.closest('button')
   else if(s==='trust'){await api('/api/site/trust',{room,cert:site.job.cert});await loadSite()}
   else if(s==='none')sd.querySelectorAll('[name=sd]').forEach(x=>x.checked=false);
   else if(s==='get')await siteRun('get',{pick:[...sd.querySelectorAll('[name=sd]:checked')].map(x=>x.value)});
+  else if(s==='reload'){site=null;siteMsg='';siteLoading();try{await loadSite()}finally{clearInterval(siteWait)}}
   else if(s==='cancel'){b.disabled=true;await api('/api/site/cancel',{room})}
   else if(s==='clear'){site.job=null;drawSite()}
   else if(s==='chat'){sd.close();if(!work&&!leading())$('#work').click();else $('#text').focus()}
