@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.11.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.11.2"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -871,9 +871,10 @@ def agy_plan(exe):
         out, conf = Path(d) / "status.json", Path(d) / "settings.json"
         cmd = f"{Path(sys.executable).with_name('python.exe').as_posix()} {Path(__file__).resolve().as_posix()} --save-status {out.as_posix()}"
         conf.write_text(json.dumps({"statusLine": {"type": "command", "command": cmd}}), encoding="utf-8")
-        hide = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=subprocess.SW_HIDE)
+        # CREATE_NEW_CONSOLE+SW_HIDE는 기본 터미널이 Windows Terminal이면 숨김이 무시돼 창이 뜬다(12-22).
+        # CREATE_NO_WINDOW는 창 없는 콘솔을 만들어 주므로 대화형 화면도 그대로 돈다.
         p = subprocess.Popen([exe, "--mode", "plan", "--sandbox", "--settings", str(conf)], cwd=WORK,
-                             startupinfo=hide, creationflags=subprocess.CREATE_NEW_CONSOLE)
+                             creationflags=subprocess.CREATE_NO_WINDOW)
         try:
             end = time.time() + 30
             while not plan and time.time() < end and p.poll() is None:
