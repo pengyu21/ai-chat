@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.11.5"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.11.6"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -64,7 +64,13 @@ DEFAULT_AI = {
 }
 
 EFFORT = {"low": "빠르게", "medium": "보통", "high": "깊게", "xhigh": "더 깊게", "max": "최대"}     # 생각 깊이
-CLAUDE_MODELS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-6": "Opus 5.6", "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5"}
+# 2026-12-24에 하나씩 불러 답하는 것을 확인한 모델. 새로 나온 모델은 claude_models()가 자동으로 더한다
+CLAUDE_MODELS = {"claude-fable-5-2": "Fable 5.2", "claude-fable-5-1": "Fable 5.1", "claude-fable-5": "Fable 5",
+                 "claude-opus-5-6": "Opus 5.6", "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5",
+                 "claude-opus-4-8": "Opus 4.8", "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6", "claude-opus-4-5": "Opus 4.5",
+                 "claude-sonnet-5-6": "Sonnet 5.6", "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5",
+                 "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5"}
+CODEX_SKIP = {"codex-auto-review"}      # 코덱스 목록에 있지만 대화용이 아닌 모델
 AGY_BRAIN = HOME / ".gemini/antigravity-cli/brain"     # 안티그래비티가 만든 그림은 항상 이 안의 대화별 폴더에 저장된다
 PICS = "안티그래비티그림"        # 그 그림을 옮겨 담는 방 폴더 안의 폴더
 
@@ -76,7 +82,7 @@ cancelled = set()   # 중지한 메시지 id
 live = {}           # 메시지 id -> 답변 작성 중의 진행 상황 (저장하지 않는다)
 working = set()     # 답변이 진행 중인 방
 held = set()        # 사용자가 중지해서, 이어 말한 것을 자동으로 전하지 않을 방
-models = {"claude": [{"id": k, "name": v, "efforts": list(EFFORT)} for k, v in CLAUDE_MODELS.items()]}     # AI -> 고를 수 있는 모델
+models = {"claude": [{"id": k, "name": v, "efforts": [] if k == "claude-haiku-4-5" else list(EFFORT)} for k, v in CLAUDE_MODELS.items()]}     # AI -> 고를 수 있는 모델. Haiku 4.5는 생각 깊이를 지원하지 않는다
 codex_base = {"model": "", "effort": ""}    # 코덱스 프로그램에 정해 둔 모델. 따로 고르지 않으면 이것을 쓴다
 accounts = {}       # AI -> 로그인 계정, 요금제, 남은 사용량
 usage_locks = {}    # AI -> 같은 조회가 겹치지 않게 하는 잠금
@@ -803,7 +809,42 @@ def claude_reset(text):
     return (t.replace(year=now.year + 1) if (now - t).days > 180 else t).timestamp()
 
 
+def claude_models(exe):
+    """클로드 프로그램이 알려 주는 최신 모델 중 목록에 없는 것을 같은 계열 맨 앞에 더한다. 질문을 보내지 않으므로 사용량은 들지 않는다"""
+    p = popen([exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "",
+               "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"],
+              stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=WORK)
+    timer = threading.Timer(40, p.kill)
+    timer.start()
+    found = []
+    try:
+        p.stdin.write(json.dumps({"type": "control_request", "request_id": "models", "request": {"subtype": "initialize"}}) + "\n")
+        p.stdin.flush()
+        for line in p.stdout:
+            d = json.loads(line)
+            if d.get("type") == "control_response":
+                found = (d["response"].get("response") or {}).get("models") or []
+                break
+    finally:
+        timer.cancel()
+        p.kill()
+    out = list(models["claude"])
+    for m in found:
+        code = re.sub(r"-\d{8}$", "", m.get("resolvedModel") or "")      # 뒤에 붙는 날짜는 뗀다
+        if not re.fullmatch(r"claude-[a-z]+-[\d-]+", code) or any(x["id"] == code for x in out):
+            continue
+        family = code.split("-")[1]
+        at = next((i for i, x in enumerate(out) if x["id"].split("-")[1] == family), len(out))
+        out.insert(at, {"id": code, "name": f"{family.title()} {code.split('-', 2)[2].replace('-', '.')}",
+                        "efforts": [e for e in EFFORT if e in (m.get("supportedEffortLevels") or [])]})
+    models["claude"] = out
+
+
 def claude_usage(exe):
+    try:
+        claude_models(exe)
+    except Exception as e:      # 모델 목록을 못 받아도 사용량은 보여 준다
+        print("클로드 모델 목록 확인 실패", repr(e)[:200])
     who = json.loads(ask_cli([exe, "auth", "status"]))
     out = ask_cli([exe, "-p", "/usage", "--tools", "", "--setting-sources", "project", "--strict-mcp-config",
                    "--no-session-persistence"])
@@ -832,7 +873,7 @@ def codex_usage(exe):
                 send({"method": "initialized"})
                 send({"id": 2, "method": "account/read", "params": {}})
                 send({"id": 3, "method": "account/rateLimits/read"})
-                send({"id": 4, "method": "model/list", "params": {}})
+                send({"id": 4, "method": "model/list", "params": {"includeHidden": True, "limit": 100}})
                 send({"id": 5, "method": "config/read", "params": {}})
             elif d.get("id") in (2, 3, 4, 5):
                 got[d["id"]] = d.get("result") or {}
@@ -841,7 +882,7 @@ def codex_usage(exe):
     finally:
         timer.cancel()
         p.kill()
-    found = [m for m in got[4].get("data") or [] if not m.get("hidden")]
+    found = [m for m in got[4].get("data") or [] if m["model"] not in CODEX_SKIP]
     if found:
         models["codex"] = [{"id": m["model"], "name": m["displayName"],
                             "efforts": [e["reasoningEffort"] for e in m["supportedReasoningEfforts"] if e["reasoningEffort"] in EFFORT]} for m in found]
