@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.11.3"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.11.4"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1179,6 +1179,8 @@ def ask_ai(rid, mid, ai_id, work=False):
     exe = find_exe(ai_id)
     if not exe:
         return "error", "이 PC에 설치되어 있지 않습니다.", []
+    if asleep(ai_id):       # 차례를 기다리는 사이에 0%가 된 경우
+        return "error", SLEEPING, []
     ai = load_ai()
     with lock:
         room = load_room(rid)
@@ -1260,10 +1262,30 @@ def run_ai(rid, mid, ai_id, work=False, after=None):
         threading.Thread(target=load_usage, args=(ai_id, USAGE_GAP), daemon=True).start()
 
 
+SLEEPING = "사용량을 다 써서 자는 중이라 답하지 않았습니다."
+
+
 def short(k):
     """남은 사용량이 부족한지. 이미 다시 채워졌을 시각이 지난 한도는 보지 않는다"""
     rows = (accounts.get(k) or {}).get("limits") or []
     return any(w["main"] and w["left"] < SHORT and not (w["resets"] and w["resets"] < time.time()) for w in rows)
+
+
+def asleep(k):
+    """사용량이 0%라 침실에서 자는 AI인지. 화면의 sleepOf와 같은 기준이다"""
+    rows = (accounts.get(k) or {}).get("limits") or []
+    return any(w["main"] and w["left"] <= 0 and not (w["resets"] and w["resets"] < time.time()) for w in rows)
+
+
+def awake(targets):
+    """자는 AI를 뺀다. 그 사이 다시 찼을 수 있으니 사용량도 새로 확인해 둔다"""
+    zz = [a for a in targets if asleep(a)]
+    for a in zz:
+        threading.Thread(target=load_usage, args=(a, 10), daemon=True).start()
+    left = [a for a in targets if a not in zz]
+    if zz and not left:
+        raise ValueError(f"{', '.join(DEFAULT_AI[a]['name'] for a in zz)}는 사용량을 다 써서 자는 중입니다. 다시 찬 뒤 보내거나 다른 AI를 골라 주세요")
+    return left
 
 
 def usable(k, members):
@@ -1276,7 +1298,7 @@ def need_agy(members):
 
 
 def hit_limit(text):
-    return bool(re.search(r"(hit|reached|exceeded) your .{0,30}limit|usage limit|limit reached", text, re.I))
+    return SLEEPING in text or bool(re.search(r"(hit|reached|exceeded) your .{0,30}limit|usage limit|limit reached", text, re.I))
 
 
 def run_or_agy(rid, mid, a, work=False):
@@ -1403,7 +1425,7 @@ def run_council(rid, opinions, reviews, final):
 
 def lead_boss(members):
     """팀장은 클로드. 사용량이 부족하거나 없으면 안티그래비티가 맡는다"""
-    return next((k for k in ("claude", "agy") if usable(k, members)), None) or next((k for k in ("claude", "agy") if k in members and ready(k)), None)
+    return next((k for k in ("claude", "agy") if usable(k, members)), None) or next((k for k in ("claude", "agy") if k in members and ready(k) and not asleep(k)), None)
 
 
 def lead_runner(room, boss):
@@ -1552,14 +1574,16 @@ def api_send(b):
         if lead:
             boss = lead_boss(members)
             if not boss:
+                awake([k for k in ("claude", "agy") if k in members and ready(k)])
                 raise ValueError("팀장 모드를 쓰려면 이 방에 클로드나 안티그래비티가 있어야 합니다")
             targets = [boss]
         elif council:
             targets = [a for a in (targets if len(targets) > 1 else members) if ready(a)]
             if need_agy(members) and len(set(targets) - {"claude"}) > 1:
                 targets.remove("claude") if "claude" in targets else None
+            targets = awake(targets)
             if len(targets) < 2:
-                raise ValueError("회의를 하려면 답할 수 있는 AI가 2명 이상 있어야 합니다")
+                raise ValueError("회의를 하려면 답할 수 있는 AI가 2명 이상 있어야 합니다 (사용량을 다 써서 자는 AI 제외)")
             if len(text) > MAX_COUNCIL_ASK:
                 raise ValueError(f"회의 질문은 {MAX_COUNCIL_ASK:,}자까지 쓸 수 있습니다. 긴 자료는 이 방의 폴더에 파일로 넣어 주세요")
         elif r["kind"] == "dm":
@@ -1570,6 +1594,8 @@ def api_send(b):
         if instead:     # 클로드 자리에 안티그래비티를 넣는다
             instead = "agy" not in targets
             targets = list(dict.fromkeys("agy" if a == "claude" else a for a in targets))
+        if not lead and not council:
+            targets = awake(targets)
         work = lead or (b.get("work") is True and any(a in WORKERS for a in targets))
         if work:
             try:

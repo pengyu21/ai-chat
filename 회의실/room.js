@@ -372,13 +372,12 @@ function build(scene, night) {
     g.font = '500 26px Pretendard,"Malgun Gothic",sans-serif'; g.fillStyle = night ? '#a9b3cc' : '#6a7490'; g.fillText('사용량이 다시 차면 일어나요', w / 2, 100);
   });
   mesh(new T.PlaneGeometry(1.9, .45), glow('#fff', { map: sign, transparent: true }), 10.1, 4.0, -4.95, scene);
-  const beds = BEDS.map(({ x }, i) => {
+  BEDS.forEach(({ x }, i) => {
     mesh(rbox(1.22, .34, 2.3, .06), night ? '#7a5a40' : '#b9895c', x, .2, -3.85, scene);
     mesh(rbox(1.22, 1.05, .12, .05), night ? '#7a5a40' : '#b9895c', x, .62, -4.98, scene);
     mesh(rbox(1.1, .2, 2.16, .08), '#f6f7fb', x, .46, -3.85, scene);
-    mesh(rbox(.72, .14, .38, .07), '#ffffff', x, .62, -4.55, scene);
-    const blanket = mesh(rbox(1.16, .14, 1.4, .07), ['#7fa3e0', '#e79b8a', '#8fc7a2'][i], x, .6, -3.45, scene);
-    return { blanket };
+    mesh(rbox(1.14, .07, 1.62, .03), ['#7fa3e0', '#e79b8a', '#8fc7a2'][i], x, .55, -3.56, scene);      // 몸 아래에 까는 패드. 덮는 이불은 없다
+    mesh(rbox(.86, .17, .5, .08), '#ffffff', x, .63, -4.5, scene).rotation.x = .12;
   });
   for (const x of [7.85, 12.3]) { mesh(rbox(.5, .55, .45, .04), oak, x, .28, -4.7, scene); mesh(tube(.12, .16, .3), '#f3e3c0', x, .72, -4.7, scene); }
   const lamp = new T.PointLight('#ffcf8a', night ? 18 : 8, 7, 1.6); lamp.position.set(10.1, 3, -2.4); scene.add(lamp);
@@ -389,7 +388,7 @@ function build(scene, night) {
   sun.position.set(-5, 10, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9.5, right: 9.5, top: 8, bottom: -8, far: 28 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 5; scene.add(sun);
-  return { note, code, screens, leds, beds };
+  return { note, code, screens, leds };
 }
 
 // ---------- 무대 ----------
@@ -655,21 +654,23 @@ export function create(el, { pick, board }) {
     p.face = turn(p.face, Math.atan2(nx - pos.x, nz - pos.z), 10, dt); pos.x = nx; pos.z = nz;
     return true;
   }
-  function lie(p, dt, t) {      // 침대에 누워 잔다. 이불이 덮이고 숨 쉬듯 들썩인다
-    const b = BEDS[p.inBed || 0], seat = seats[p.id];
+  function lie(p, dt, t) {      // 이불 없이 침대 위에 등을 대고 눕는다. 베개를 베고 한 손은 배에 올린 채 숨 쉰다
+    const b = BEDS[p.inBed || 0], seat = seats[p.id], breath = Math.sin(t * 1.3);
     seat.chair.position.set(seat.x - Math.sin(seat.face) * .5, 0, seat.z - Math.cos(seat.face) * .5); seat.chair.rotation.y = seat.face;
-    p.root.position.set(b.x, .8, -3.15); p.root.rotation.set(-PI / 2, 0, 0); p.sit = 0; p.hip.position.y = .52; p.talk = 0;
-    p.legL.rotation.set(0, 0, 0); p.legR.rotation.set(0, 0, 0);
-    p.armL.rotation.set(0, 0, .12); p.armR.rotation.set(0, 0, -.12);
-    p.head.rotation.set(0, Math.sin(t * .2) * .15, 0); p.body.scale.y = 1 + Math.sin(t * 1.3) * .025; p.body.rotation.x = 0;
-    p.eyes.scale.y = .1; p.mouth.scale.y = .18 + Math.max(0, Math.sin(t * 1.3)) * .12;
+    p.root.position.set(b.x, .8, -2.86); p.root.rotation.set(-PI / 2, 0, 0); p.sit = 0; p.hip.position.y = .52; p.talk = 0;
+    p.body.rotation.x = .1; p.body.scale.set(1, 1, 1 + breath * .025);
+    p.head.rotation.set(.3, .22 + Math.sin(t * .2) * .06, .1);
+    p.legL.rotation.set(.27, 0, .2); p.legR.rotation.set(.27, 0, -.12);
+    p.armL.rotation.set(.05, 0, .5); p.armR.rotation.set(-.75 - breath * .03, 0, .55);
+    if (p.skirt) p.skirt.scale.set(1, 1, .6);
+    p.eyes.scale.y = .1; p.mouth.scale.y = .18 + Math.max(0, breath) * .12;
     p.ring.material.opacity = ease(p.ring.material.opacity, 0, 8, dt);
   }
   function pose(p, dt, speaker) {
     const still = CALM.matches, walking = move(p, dt), t = still ? 0 : clock + p.phase, working = p.state === 'running' && !walking;
     p.lying = p.place === 'bed' && !walking && !p.path.length;
     if (p.lying) return lie(p, dt, t);
-    if (p.root.rotation.x) { p.root.rotation.x = 0; p.root.rotation.z = 0; p.root.position.y = 0; }
+    if (p.root.rotation.x) { p.root.rotation.x = 0; p.root.rotation.z = 0; p.root.position.y = 0; p.legL.rotation.z = p.legR.rotation.z = 0; p.body.scale.z = 1; if (p.skirt) p.skirt.scale.z = 1; }
     if (p.talk > 0) p.talk -= dt;
     const talking = p.talk > 0 && !walking, seated = !walking && p.place === 'seat' && !(talking && p.id !== 'me');
     p.sit = ease(p.sit, seated ? 1 : 0, 9, dt);
@@ -768,7 +769,6 @@ export function create(el, { pick, board }) {
     if (!people.me.path.length) marker.material.opacity = Math.max(0, marker.material.opacity - dt * 2);
     const seated = people.me.place === 'seat', b = el.querySelector('#sit');
     if (b && seated !== sitting) { sitting = seated; b.textContent = seated ? '일어서기' : '앉기'; }
-    set.beds.forEach((b, i) => { const used = all.some(p => p.lying && (p.inBed || 0) === i); b.blanket.position.y = used ? .9 : .6; b.blanket.scale.y = used ? 1.6 : 1; });
     if (clock - (set.tick || 0) > 1) {      // 자는 AI의 남은 시간을 1초마다 고친다
       set.tick = clock;
       for (const p of all) if (p.state === 'sleep') { const s = ui[p.id]?.name.children[2]; if (s) s.textContent = '💤 ' + wakeText(p.wake); }
