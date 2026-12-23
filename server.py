@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.11.4"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.11.5"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -64,7 +64,7 @@ DEFAULT_AI = {
 }
 
 EFFORT = {"low": "빠르게", "medium": "보통", "high": "깊게", "xhigh": "더 깊게", "max": "최대"}     # 생각 깊이
-CLAUDE_MODELS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5"}
+CLAUDE_MODELS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-6": "Opus 5.6", "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5"}
 AGY_BRAIN = HOME / ".gemini/antigravity-cli/brain"     # 안티그래비티가 만든 그림은 항상 이 안의 대화별 폴더에 저장된다
 PICS = "안티그래비티그림"        # 그 그림을 옮겨 담는 방 폴더 안의 폴더
 
