@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.13.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.13.1"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -74,7 +74,7 @@ AUTO = "auto"       # 질문마다 난이도를 보고 모델을 고르는 자�
 AUTO_NAME = {1: "간단", 2: "보통", 3: "복잡"}
 # 난이도 -> 쓸 모델 계열과 생각 깊이. 앞에서부터 찾아 목록에 있는 첫 모델(그 계열의 최신)을 쓴다
 AUTO_PICK = {"claude": {1: [("haiku", "")], 2: [("sonnet", "")], 3: [("opus", "")]},
-             "codex": {1: [("luna", "low"), ("sol", "low")], 2: [("sol", "medium")], 3: [("astra", "medium"), ("sol", "high")]},
+             "codex": {1: [("luna", "low"), ("sol", "low")], 2: [("sol", "medium")], 3: [("sol", "high")]},
              "agy": {1: [("helium", "low"), ("hydrogen", "low"), ("neon", "low")], 2: [("neon", "medium"), ("helium", "medium"), ("hydrogen", "medium")],
                      3: [("carbon", "high"), ("neon", "high"), ("helium", "high"), ("hydrogen", "high")]}}
 CODEX_SKIP = {"codex-auto-review"}      # 코덱스 목록에 있지만 대화용이 아닌 모델
