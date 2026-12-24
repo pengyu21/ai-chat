@@ -81,7 +81,7 @@ const DAY = [
   { h: 19.5, top: '#1b2856', low: '#85577f', sun: '#9a90cc', power: .9, at: [-9, 8, 4], air: '#a4a6da', fill: .85, lamp: 14, ray: '#a88fc8', shine: .14, k: 1.8, s: .4 },
   { h: 21, top: '#0b1433', low: '#2d3b70', sun: '#a9bbea', power: .55, at: [-6, 10, 6], air: '#7f97d6', fill: .7, lamp: 15, ray: '#9db8ff', shine: .12, k: 1.1, s: .2 },
 ];
-const PART = [[6, '새벽', '#9db4ff'], [11, '오전', '#ffd58a'], [14, '점심', '#8fe0ff'], [17, '오후', '#ffc04d'], [19.5, '퇴근 시간', '#ff9a5c'], [24, '밤', '#9db4ff']];
+const PART = [[6, '새벽', '#9db4ff'], [11, '오전', '#ffd58a'], [14, '점심', '#8fe0ff'], [18, '오후', '#ffc04d'], [19.5, '퇴근 시간', '#ff9a5c'], [24, '밤', '#9db4ff']];
 function dayAt(h) {
   const i = DAY.findLastIndex(d => d.h <= h), a = DAY[i], b = DAY[i + 1] || { ...DAY[0], h: 24 }, t = (h - a.h) / (b.h - a.h), o = {};
   for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, j) => v + (b[k][j] - v) * t) : typeof a[k] === 'number' ? a[k] + (b[k] - a[k]) * t : '#' + new T.Color(a[k]).lerp(new T.Color(b[k]), t).getHexString();
