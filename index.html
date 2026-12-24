@@ -546,7 +546,7 @@ async function modelForm(m){
   const list=[...(m.id==='codex'?[{id:'',name:`코덱스 설정 따르기 (${m.baseLabel||'확인 중'})`,efforts:[]}]:[]),...(m.auto?.length?[{id:'auto',name:'✨ 자동',efforts:[]}]:[]),...m.models],rid=cur,had=!!info().commands;let model=m.model,effort=m.effort,cmd=had;
   const body=()=>{const now=list.find(x=>x.id===model),deep=now?.efforts||[],chip=(k,v,n,on)=>`<button type="button" data-${k}="${esc(v)}" aria-pressed="${on}">${esc(n)}</button>`;
     return `<label>모델</label><div class="chips">${list.map(x=>chip('pm',x.id,x.name,x.id===model)).join('')}</div>${m.models.length?'':'<p class="fine">고를 수 있는 모델을 불러오는 중입니다. 잠시 뒤 다시 열어 주세요.</p>'}`+
-      (model==='auto'?`<p class="fine"><b>질문의 난이도를 보고 모델을 알아서 고릅니다.</b><br>${m.auto.map(esc).join('<br>')}<br>파일 작업과 회의는 '보통' 이상을 씁니다. 난이도를 판정하느라 답이 몇 초 늦어지고 사용량이 아주 조금 듭니다.</p>`:'')+
+      (model==='auto'?`<p class="fine"><b>질문의 난이도를 보고 모델을 알아서 고릅니다.</b><br>${m.auto.map(esc).join('<br>')}<br>파일 작업은 '보통' 이상을 씁니다. 회의의 의견과 검토는 늘 '보통'이고, 마지막 결론만 어려우면 '복잡'을 씁니다. 난이도를 판정하느라 답이 몇 초 늦어지고 사용량이 아주 조금 듭니다.</p>`:'')+
       (deep.length?`<label>생각 깊이</label><div class="chips">${(m.id==='agy'?[]:['']).concat(deep).map(x=>chip('pe',x,x?DEPTH[x]||x:'기본',x===effort)).join('')}</div>`:'')+
       '<p class="fine">모든 방에서 다음 답변부터 적용됩니다. 깊을수록 느리고 사용량이 더 듭니다.</p>'+
       (m.id==='agy'?`<label>이 방에서의 권한</label><p class="fine">작업 모드와 팀장 모드에서는 이 방의 폴더에 파일을 만들고 고칩니다. 만든 그림은 '안티그래비티그림' 폴더로 자동으로 들어옵니다.</p><label class="ck"><input type="checkbox" id="pc" ${cmd?'checked':''}>명령 실행도 허용</label><p class="fine">켜면 작업할 때 묻지 않고 명령을 실행합니다. 이때는 <b>이 방의 폴더 밖에 있는 파일도 읽고, 바꾸고, 지울 수 있습니다.</b> 자동 백업은 이 방의 폴더만 됩니다.</p>`:'')};
