@@ -68,6 +68,64 @@ function wrap(g, text, x, y, width, line, max) {
   g.fillText(row, x, y);
 }
 
+// ---------- 시간대 ----------
+// 시각마다의 하늘과 빛. 사이 시각은 앞뒤를 섞는다. k, s: 창으로 든 햇살이 바닥에서 방 안쪽, 옆으로 뻗는 정도
+const DAY = [
+  { h: 0, top: '#0b1433', low: '#2d3b70', sun: '#a9bbea', power: .55, at: [-6, 10, 6], air: '#7f97d6', fill: .7, lamp: 15, ray: '#9db8ff', shine: .12, k: 1.1, s: .2 },
+  { h: 5, top: '#141f49', low: '#51578f', sun: '#a9bbea', power: .7, at: [-8, 9, 6], air: '#98a9d8', fill: .75, lamp: 14, ray: '#9db8ff', shine: .1, k: 1.4, s: -.3 },
+  { h: 7, top: '#8cc0ec', low: '#ffd9b8', sun: '#ffd2a0', power: 2.2, at: [-10, 7, 7], air: '#e6eeff', fill: 1.75, lamp: 4, ray: '#ffd3a0', shine: .4, k: 1.8, s: -.5 },
+  { h: 9.5, top: '#6cbaf0', low: '#e4f5fc', sun: '#ffe8c6', power: 2.6, at: [-8, 9, 6], air: '#eef6ff', fill: 2.05, lamp: 0, ray: '#fff0c8', shine: .42, k: 1.3, s: -.35 },
+  { h: 12.5, top: '#2f97ea', low: '#cdebff', sun: '#fffdf5', power: 2.9, at: [-3, 13, 4], air: '#ffffff', fill: 2.25, lamp: 0, ray: '#ffffff', shine: .5, k: .55, s: 0 },
+  { h: 15.5, top: '#6aaee2', low: '#ffe9c0', sun: '#ffd894', power: 2.9, at: [-9, 8, 2], air: '#fff0d6', fill: 1.9, lamp: 0, ray: '#ffcf70', shine: .5, k: 1.35, s: .3 },
+  { h: 18, top: '#50589c', low: '#ff9450', sun: '#ff8438', power: 2.7, at: [-11, 5, 0], air: '#ffc4a0', fill: 1.15, lamp: 7, ray: '#ff8636', shine: .62, k: 2.2, s: .55 },
+  { h: 19.5, top: '#1b2856', low: '#85577f', sun: '#9a90cc', power: .9, at: [-9, 8, 4], air: '#a4a6da', fill: .85, lamp: 14, ray: '#a88fc8', shine: .14, k: 1.8, s: .4 },
+  { h: 21, top: '#0b1433', low: '#2d3b70', sun: '#a9bbea', power: .55, at: [-6, 10, 6], air: '#7f97d6', fill: .7, lamp: 15, ray: '#9db8ff', shine: .12, k: 1.1, s: .2 },
+];
+const PART = [[6, '새벽', '#9db4ff'], [11, '오전', '#ffd58a'], [14, '점심', '#8fe0ff'], [17, '오후', '#ffc04d'], [19.5, '퇴근 시간', '#ff9a5c'], [24, '밤', '#9db4ff']];
+function dayAt(h) {
+  const i = DAY.findLastIndex(d => d.h <= h), a = DAY[i], b = DAY[i + 1] || { ...DAY[0], h: 24 }, t = (h - a.h) / (b.h - a.h), o = {};
+  for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, j) => v + (b[k][j] - v) * t) : typeof a[k] === 'number' ? a[k] + (b[k] - a[k]) * t : '#' + new T.Color(a[k]).lerp(new T.Color(b[k]), t).getHexString();
+  return o;
+}
+function drawSky(g, w, h, d, hour) {
+  const a = g.createLinearGradient(0, 0, 0, h), dark = Math.min(1, d.lamp / 14), dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  a.addColorStop(0, d.top); a.addColorStop(.85, d.low); g.fillStyle = a; g.fillRect(0, 0, w, h);
+  g.globalAlpha = Math.max(0, dark * 2 - 1); g.fillStyle = '#fff'; for (let i = 0; i < 60; i++) g.fillRect(i * 134 % w, i * 82 % (h * .6), 3, 3);
+  g.fillStyle = '#fff4cf'; dot(w * .74, h * .22, 36); g.globalAlpha = 1;
+  if (hour > 5.5 && hour < 19) {      // 해: 아침에 떠서 한낮에 가장 높고 퇴근 무렵 건물 뒤로 진다
+    const t = (hour - 5.5) / 13.5, x = w * (.12 + .76 * t), y = h * (.78 - Math.sin(t * PI) * .62), r = g.createRadialGradient(x, y, 0, x, y, 150);
+    r.addColorStop(0, d.ray); r.addColorStop(.25, d.ray + '99'); r.addColorStop(1, d.ray + '00'); g.fillStyle = r; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fffbe8'; dot(x, y, 30);
+  }
+  g.globalAlpha = .85 * (1 - dark * .8); g.fillStyle = '#' + new T.Color('#ffffff').lerp(new T.Color(d.low), .35).getHexString();
+  for (const c of [[120, 140, 40], [170, 122, 54], [225, 144, 38], [340, 230, 34], [384, 214, 46], [430, 232, 32]]) dot(...c);
+  g.globalAlpha = 1;
+  const wall = '#' + new T.Color('#9fc0d2').lerp(new T.Color('#1b2542'), dark).lerp(new T.Color(d.low), .18).getHexString();
+  for (let i = 0; i < 11; i++) {
+    const b = 90 + i * 74 % 120;
+    g.fillStyle = wall; g.fillRect(i * 50, h - b, 46, b);
+    if (dark > .3) { g.fillStyle = '#ffd98a'; for (let k = 0; k < 8; k++) if ((i * 3 + k * 5) % 7 < dark * 5) g.fillRect(i * 50 + 9 + k % 2 * 18, h - b + 16 + (k >> 1) * 22, 10, 10); }
+  }
+}
+// 전자시계. 숫자 하나는 막대 7개로 그린다 (위, 오른쪽 위, 오른쪽 아래, 아래, 왼쪽 아래, 왼쪽 위, 가운데)
+const BARS = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011', '1011111', '1110000', '1111111', '1111011'];
+function drawClock(g, w, h, now, colon) {
+  const hour = now.getHours() + now.getMinutes() / 60, [, name, color] = PART.find(p => hour < p[0]), W = 150, H = 236, B = 30, top = 44;
+  const digit = (n, x) => [[B * .6, 0, 1], [W - B, B * .6, 0], [W - B, H / 2 + B * .1, 0], [B * .6, H - B, 1], [0, H / 2 + B * .1, 0], [0, B * .6, 0], [B * .6, (H - B) / 2, 1]].forEach(([dx, dy, flat], i) => {
+    const lit = BARS[n][i] === '1';
+    g.fillStyle = lit ? color : '#ffffff0b'; g.shadowColor = color; g.shadowBlur = lit ? 22 : 0;
+    g.beginPath(); g.roundRect(x + dx, top + dy, flat ? W - B * 1.2 : B, flat ? B : H / 2 - B * .7, B / 2); g.fill();
+  });
+  g.fillStyle = '#0c1119'; g.fillRect(0, 0, w, h);
+  const s = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+  [112, 292, 582, 762].forEach((x, i) => digit(+s[i], x));
+  g.fillStyle = colon ? color : '#ffffff14'; g.shadowBlur = colon ? 22 : 0;
+  for (const y of [top + 68, top + 146]) { g.beginPath(); g.roundRect(497, y, 30, 30, 9); g.fill(); }
+  g.shadowBlur = 0; g.font = '700 58px Pretendard,"Malgun Gothic",sans-serif';
+  g.fillStyle = '#d7dee8'; g.textAlign = 'left'; g.fillText(`${now.getMonth() + 1}월 ${now.getDate()}일 ${'일월화수목금토'[now.getDay()]}요일`, 112, 372);
+  g.fillStyle = color; g.textAlign = 'right'; g.fillText(name, 912, 372);
+}
+
 // ---------- 캐릭터 꾸미기 ----------
 const SWATCH = ['#d2622e', '#c2453a', '#e58aa0', '#e8b93a', '#3f8f6b', '#2d6be4', '#57a7c9', '#7b4bb7', '#27313f', '#8b5e3c', '#f3ede0'];
 const PARTS = {
@@ -254,36 +312,24 @@ function build(scene, night) {
   }
   // 뒷벽과 왼쪽 벽
   mesh(rbox(15, 4.2, .25, .06), wall, 0, 2.1, -5.1, scene);
-  mesh(rbox(.25, 4.2, 10.4, .06), wall, -7.4, 2.1, 0, scene);
+  mesh(rbox(.25, 4.2, 10.4, .06), wall, -7.4, 2.1, 0, scene).castShadow = false;      // 낮은 해가 방 안까지 들게 그림자를 만들지 않는다
   mesh(rbox(14.7, 1.05, .08, .02), low, 0, .53, -4.95, scene);
   mesh(rbox(.08, 1.05, 10.1, .02), low, -7.25, .53, 0, scene);
   mesh(rbox(14.7, .08, .13, .02), trim, 0, 1.08, -4.94, scene);
   mesh(rbox(.13, .08, 10.1, .02), trim, -7.24, 1.08, 0, scene);
   // 왼쪽 벽의 창문 둘
-  const sky = paint(256, 256, (g, w, h) => {
-    const a = g.createLinearGradient(0, 0, 0, h);
-    a.addColorStop(0, night ? '#0d1836' : '#6fb8ec'); a.addColorStop(1, night ? '#3a4a80' : '#e2f4fb');
-    g.fillStyle = a; g.fillRect(0, 0, w, h);
-    const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-    if (night) {
-      g.fillStyle = '#fff'; for (let i = 0; i < 40; i++) g.fillRect(i * 67 % w, i * 41 % 150, 2, 2);
-      g.fillStyle = '#fff4cf'; dot(190, 55, 20);
-    } else {
-      g.fillStyle = '#ffffffdd';
-      for (const c of [[60, 70, 22], [85, 62, 28], [112, 72, 20], [170, 115, 18], [192, 108, 24], [215, 117, 17]]) dot(...c);
-    }
-    for (let i = 0; i < 11; i++) {
-      const b = 45 + i * 37 % 60;
-      g.fillStyle = night ? '#1b2542' : '#9fc0d2'; g.fillRect(i * 25, h - b, 23, b);
-      g.fillStyle = '#ffd98a';
-      if (night) for (let k = 0; k < 4; k++) if ((i + k) % 3) g.fillRect(i * 25 + 4 + k % 2 * 9, h - b + 8 + k * 10, 5, 5);
-    }
+  const sky = paint(512, 512), rays = [];
+  const pane = paint(128, 128, (g, w, h) => {      // 바닥에 드는 창 모양 햇살. 가운데 창살 자리는 비운다
+    g.filter = 'blur(4px)'; g.fillStyle = '#fff';
+    for (const x of [10, 68]) for (const y of [10, 68]) g.fillRect(x, y, 50, 50);
   });
   for (const z of [-2.4, 1.5]) {
-    mesh(rbox(.14, 2.1, 2.7, .04), trim, -7.24, 2.45, z, scene);
+    mesh(rbox(.14, 2.1, 2.7, .04), trim, -7.24, 2.45, z, scene).castShadow = false;
     mesh(new T.PlaneGeometry(2.44, 1.84), glow('#fff', { map: sky }), -7.16, 2.45, z, scene).rotation.y = PI / 2;
-    mesh(rbox(.06, 1.9, .06, .01), trim, -7.14, 2.45, z, scene);
-    mesh(rbox(.06, .06, 2.5, .01), trim, -7.14, 2.45, z, scene);
+    mesh(rbox(.06, 1.9, .06, .01), trim, -7.14, 2.45, z, scene).castShadow = false;
+    mesh(rbox(.06, .06, 2.5, .01), trim, -7.14, 2.45, z, scene).castShadow = false;
+    const ray = mesh(new T.PlaneGeometry(1, 1), glow('#fff', { map: pane, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }), 0, .034, 0, scene);
+    ray.frustumCulled = false; ray.userData.z = z; rays.push(ray);
   }
   // 칠판
   const note = paint(1400, 590);
@@ -292,6 +338,16 @@ function build(scene, night) {
   board.userData.board = true;
   mesh(rbox(4.2, .06, .16, .02), '#c7ced6', 0, 1.64, -4.84, scene);
   ['#d2453a', '#2d6be4', '#2f9e60'].forEach((c, i) => { mesh(pill(.025, .16), c, -1.2 + i * .3, 1.69, -4.82, scene).rotation.z = PI / 2; });
+  // 칠판 오른쪽 전자시계. 누르면 다른 시간대를 잠깐 미리 본다
+  const time = paint(1024, 420);
+  mesh(rbox(2.36, 1.06, .14, .06), '#1d222b', 4.05, 3.08, -4.92, scene);
+  mesh(new T.PlaneGeometry(2.2, .9), glow('#fff', { map: time }), 4.05, 3.08, -4.84, scene).userData.clock = true;
+  // 벽등. 해가 지면 켜진다
+  const bulbs = [];
+  for (const x of [-3.2, 6.3]) {
+    mesh(rbox(.16, .34, .1, .03), metal, x, 3.2, -4.93, scene);
+    bulbs.push(mesh(tube(.13, .2, .36), glow('#fff'), x, 3.3, -4.76, scene).material);
+  }
   // 탁자
   mesh(tube(1, 1, .1, 72), oak, 0, TABLE.top - .05, 0, scene).scale.set(TABLE.x, 1, TABLE.z);
   mesh(tube(1, .93, .06, 72), night ? '#76573c' : '#b08050', 0, TABLE.top - .13, 0, scene).scale.set(TABLE.x, 1, TABLE.z);
@@ -359,13 +415,8 @@ function build(scene, night) {
   mesh(rbox(.22, 4.2, 1.6, .05), wall, 7.62, 2.1, -.1, scene);
   mesh(rbox(.22, 1, 1.4, .05), wall, 7.62, 3.7, -1.7, scene);
   mesh(rbox(.26, .1, 1.4, .02), trim, 7.62, 3.2, -1.7, scene);
-  const moon = paint(256, 256, (g, w, h) => {
-    const a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, '#0d1836'); a.addColorStop(1, '#2c3a70'); g.fillStyle = a; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fff'; for (let i = 0; i < 30; i++) g.fillRect(i * 71 % w, i * 37 % h, 2, 2);
-    g.fillStyle = '#fff4cf'; g.beginPath(); g.arc(160, 90, 42, 0, 7); g.fill(); g.fillStyle = '#2a3866'; g.beginPath(); g.arc(178, 78, 38, 0, 7); g.fill();
-  });
   mesh(rbox(1.9, 1.5, .1, .04), trim, 10.1, 2.95, -4.95, scene);
-  mesh(new T.PlaneGeometry(1.7, 1.3), glow('#fff', { map: moon }), 10.1, 2.95, -4.89, scene);
+  mesh(new T.PlaneGeometry(1.7, 1.3), glow('#fff', { map: sky }), 10.1, 2.95, -4.89, scene);
   const sign = paint(512, 120, (g, w, h) => {
     g.fillStyle = night ? '#2b3350' : '#ffffff'; g.beginPath(); g.roundRect(0, 0, w, h, 26); g.fill();
     g.fillStyle = night ? '#e8ecf8' : '#2b3350'; g.font = '800 50px Pretendard,"Malgun Gothic",sans-serif'; g.textAlign = 'center'; g.fillText('💤 충전실', w / 2, 64);
@@ -381,14 +432,15 @@ function build(scene, night) {
   });
   for (const x of [7.85, 12.3]) { mesh(rbox(.5, .55, .45, .04), oak, x, .28, -4.7, scene); mesh(tube(.12, .16, .3), '#f3e3c0', x, .72, -4.7, scene); }
   const lamp = new T.PointLight('#ffcf8a', night ? 18 : 8, 7, 1.6); lamp.position.set(10.1, 3, -2.4); scene.add(lamp);
-  // 빛. 어두운 화면 설정이면 밤이 된다
-  scene.add(new T.HemisphereLight(night ? '#93a9d8' : '#ffffff', night ? '#4a3b34' : '#d8b48c', night ? 1.35 : 2.3));
-  if (night) for (const x of [-1.8, 1.8]) { const l = new T.PointLight('#ffce8a', 26, 11, 1.7); l.position.set(x, 3.6, .4); scene.add(l); }
-  const sun = new T.DirectionalLight(night ? '#a9bbea' : '#fff1d8', night ? 1 : 2.6);
-  sun.position.set(-5, 10, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -9.5, right: 9.5, top: 8, bottom: -8, far: 28 });
+  // 빛. 세기와 색은 시각에 따라 daylight()가 정한다
+  const air = new T.HemisphereLight('#fff', night ? '#4a3b34' : '#d8b48c', 1), lamps = [];
+  scene.add(air);
+  for (const x of [-1.8, 1.8]) { const l = new T.PointLight('#ffce8a', 0, 11, 1.7); l.position.set(x, 3.6, .4); scene.add(l); lamps.push(l); }
+  const sun = new T.DirectionalLight('#fff', 1);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, far: 32 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 5; scene.add(sun);
-  return { note, code, screens, leds };
+  return { board, note, code, screens, leds, sky, rays, time, bulbs, air, lamps, sun };
 }
 
 // ---------- 무대 ----------
@@ -401,16 +453,50 @@ export function create(el, { pick, board }) {
   tags.className = 'tags'; el.prepend(cv, tags);
   const cam = new T.PerspectiveCamera(34, 1, .1, 80), HOME = { yaw: 0, tilt: .48, zoom: 1 }, view = { ...HOME }, aim = V(0, 1.2, -.9), ray = new T.Raycaster(), keys = new Set();
   const FIT = { x: -3.2, z: 3.3 }, WIDE = 350;     // 꾸밀 때 모델이 서는 곳, 꾸미기 창의 폭
-  let bedView = false, model = null, sitting = null, scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
+  const back = paint(8, 256);
+  let peek = null, bedView = false, model = null, sitting = null, scene, set, marker, people = {}, seats = {}, ui = {}, sig = '', data = null, on = false, raf = 0, last = 0, clock = 0, W = 0, H = 0;
 
   function world() {
     scene?.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.shadow?.dispose(); });
     mats.clear();
     const night = DARK.matches;
-    scene = new T.Scene(); scene.background = new T.Color(night ? '#141c27' : '#bcd9e6'); gl.toneMappingExposure = night ? 1.05 : .98;
+    scene = new T.Scene(); scene.background = back; gl.toneMappingExposure = night ? 1.05 : .98;
     set = build(scene, night); people = {}; seats = {}; ui = {}; sig = ''; tags.textContent = '';
     marker = mesh(new T.RingGeometry(.16, .24, 32), glow('#ffe352', { transparent: true, opacity: 0, depthWrite: false }), 0, .045, 0, scene);
-    marker.rotation.x = -PI / 2;
+    marker.rotation.x = -PI / 2; daylight();
+  }
+  // 지금 시각에 맞는 하늘, 햇빛, 벽등. 분이 바뀔 때마다 부른다
+  function daylight() {
+    const now = nowAt(), hour = now.getHours() + now.getMinutes() / 60, d = dayAt(hour), dim = DARK.matches ? .72 : 1;
+    set.min = hour;
+    set.sky.redraw((g, w, h) => drawSky(g, w, h, d, hour));
+    back.redraw((g, w, h) => {
+      const a = g.createLinearGradient(0, 0, 0, h), soft = c => '#' + new T.Color(c).lerp(new T.Color(DARK.matches ? '#141c27' : '#e9eef2'), DARK.matches ? .6 : .3 * (1 - Math.min(1, d.lamp / 14))).getHexString();
+      a.addColorStop(0, soft(d.top)); a.addColorStop(1, soft(d.low)); g.fillStyle = a; g.fillRect(0, 0, w, h);
+    });
+    set.sun.color.set(d.sun); set.sun.intensity = d.power * dim; set.sun.position.set(...d.at);
+    set.air.color.set(d.air); set.air.intensity = d.fill * dim;
+    set.board.material.color.set('#ffffff').lerp(new T.Color('#c3cbdc'), Math.min(1, d.lamp / 14));      // 밤에는 칠판도 덜 밝다
+    for (const l of set.lamps) l.intensity = d.lamp;
+    for (const m of set.bulbs) m.color.set('#cfc6b4').lerp(new T.Color('#ffe2a6'), Math.min(1, d.lamp / 6));
+    for (const o of set.rays) {      // 창의 네 모서리를 해의 방향으로 바닥에 비춘다
+      const p = o.geometry.attributes.position, z = o.userData.z;
+      [[3.35, -1.2], [3.35, 1.2], [1.55, -1.2], [1.55, 1.2]].forEach(([y, side], i) => p.setXYZ(i, -7.2 + y * d.k, 0, z + side + y * d.s));
+      p.needsUpdate = true; o.material.color.set(d.ray); o.material.opacity = d.shine * (DARK.matches ? .6 : 1);
+    }
+    tickClock();
+  }
+  function tickClock() { const now = nowAt(); set.time.redraw((g, w, h) => drawClock(g, w, h, now, CALM.matches || now.getSeconds() % 2 === 0)); }
+  function nowAt() {
+    const n = new Date();
+    if (peek && Date.now() > peek.end) peek = null;
+    if (peek) n.setHours(Math.floor(peek.h), peek.h % 1 * 60);
+    return n;
+  }
+  function peekNext() {      // 시계를 누르면 오전, 점심, 오후, 퇴근, 밤을 차례로 미리 보고 10초 뒤 지금으로 돌아온다
+    const list = [9, 12.5, 15.5, 18, 21.5], i = peek ? list.indexOf(peek.h) + 1 : 0;
+    peek = i < list.length ? { h: list[i], end: Date.now() + 10000 } : null;
+    daylight();
   }
   // 참가자가 바뀌면 자리를 다시 놓는다. AI는 탁자 건너편, 나는 앞쪽
   function arrange(list, me) {
@@ -771,6 +857,8 @@ export function create(el, { pick, board }) {
     if (b && seated !== sitting) { sitting = seated; b.textContent = seated ? '일어서기' : '앉기'; }
     if (clock - (set.tick || 0) > 1) {      // 자는 AI의 남은 시간을 1초마다 고친다
       set.tick = clock;
+      const n = nowAt();
+      if (n.getHours() + n.getMinutes() / 60 !== set.min) daylight(); else tickClock();
       for (const p of all) if (p.state === 'sleep') { const s = ui[p.id]?.name.children[2]; if (s) s.textContent = '💤 ' + wakeText(p.wake); }
     }
     if (model) poseModel(dt);
@@ -792,7 +880,7 @@ export function create(el, { pick, board }) {
   let drag = null;
   cv.onpointerdown = e => { if (!e.button) { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, tilt: view.tilt, face: model?.face }; } };
   cv.onpointermove = e => {
-    if (!drag) { const h = !model && what(e), id = h?.object.userData.who; cv.style.cursor = id && id !== 'me' || h?.object.userData.board ? 'pointer' : 'grab'; return; }
+    if (!drag) { const h = !model && what(e), id = h?.object.userData.who; cv.style.cursor = id && id !== 'me' || h?.object.userData.board || h?.object.userData.clock ? 'pointer' : 'grab'; return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 5) drag.moved = true;
     if (model) { if (drag.face !== undefined) model.face = drag.face + dx * .012; return; }
@@ -803,6 +891,7 @@ export function create(el, { pick, board }) {
     drag = null;
     if (id && id !== 'me') pick(id);
     else if (h?.object.userData.board) board?.();
+    else if (h?.object.userData.clock) peekNext();
     else if (h && !id && h.point.y < .6) walkTo(h.point.x, h.point.z);
   };
   cv.onpointercancel = () => { drag = null; };
@@ -818,6 +907,7 @@ export function create(el, { pick, board }) {
     show(v) { if (v === on) return; on = v; keys.clear(); if (v) { last = performance.now(); raf = requestAnimationFrame(frame); } else cancelAnimationFrame(raf); },
     home() { Object.assign(view, HOME); bedView = false; }, sit, dress: () => dress('me'),
     bed(v) { if (v === undefined) return bedView; bedView = v; Object.assign(view, HOME); view.now = view.now; },
+    time(h) { peek = h === undefined ? null : { h, end: Infinity }; daylight(); },      // 시험용: 시각을 고정한다
     look: id => { const p = people[id]; return p && { place: p.place, x: p.root.position.x, z: p.root.position.z, walking: p.path.length > 0 }; },
   };
 }
