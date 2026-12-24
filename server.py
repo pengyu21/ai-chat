@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.12.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.13.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -70,10 +70,11 @@ CLAUDE_MODELS = {"claude-fable-5-2": "Fable 5.2", "claude-fable-5-1": "Fable 5.1
                  "claude-opus-4-8": "Opus 4.8", "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6", "claude-opus-4-5": "Opus 4.5",
                  "claude-sonnet-5-6": "Sonnet 5.6", "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5",
                  "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5"}
-AUTO = "auto"       # 질문마다 난이도를 보고 모델을 고르는 자동 모드. 클로드와 안티그래비티만 된다
+AUTO = "auto"       # 질문마다 난이도를 보고 모델을 고르는 자동 모드
 AUTO_NAME = {1: "간단", 2: "보통", 3: "복잡"}
 # 난이도 -> 쓸 모델 계열과 생각 깊이. 앞에서부터 찾아 목록에 있는 첫 모델(그 계열의 최신)을 쓴다
 AUTO_PICK = {"claude": {1: [("haiku", "")], 2: [("sonnet", "")], 3: [("opus", "")]},
+             "codex": {1: [("luna", "low"), ("sol", "low")], 2: [("sol", "medium")], 3: [("astra", "medium"), ("sol", "high")]},
              "agy": {1: [("helium", "low"), ("hydrogen", "low"), ("neon", "low")], 2: [("neon", "medium"), ("helium", "medium"), ("hydrogen", "medium")],
                      3: [("carbon", "high"), ("neon", "high"), ("helium", "high"), ("hydrogen", "high")]}}
 CODEX_SKIP = {"codex-auto-review"}      # 코덱스 목록에 있지만 대화용이 아닌 모델
@@ -491,14 +492,14 @@ def api_summarize(b):
 
 
 def quick_ask(who, prompt, limit=180, model=""):
-    """도구 없이 글만 받는 짧은 질문. model: 안티그래비티에서 쓸 모델"""
+    """도구 없이 글만 받는 짧은 질문. model: 안티그래비티와 코덱스에서 쓸 모델"""
     exe = find_exe(who)
     if who == "claude":
         cmd = [exe, "-p", "--tools", "", "--model", SUMMARY_MODEL, "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
     elif who == "agy":
         cmd = [exe, "--mode", "plan", "--sandbox", "--disable-slash-commands", *(["--model", model] if model else []), "-p", prompt]     # 안티그래비티는 질문을 인자로 받는다
     else:
-        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"]
+        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", *(["--model", model, "-c", "model_reasoning_effort=low"] if model else []), "-"]
     p = subprocess.run(cmd, input=None if who == "agy" else prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=limit,
                        cwd=WORK, env=clean_env(), creationflags=subprocess.CREATE_NO_WINDOW)
     if p.returncode:
@@ -542,13 +543,13 @@ def judge_level(room, upto):
         if q["id"] in levels:
             return levels[q["id"]]
         level = 2
-        who = next((k for k in ("claude", "agy") if k in room_members(room) and ready(k) and not asleep(k)), None)
+        who = next((k for k in ("claude", "agy", "codex") if k in room_members(room) and ready(k) and not asleep(k)), None)
         if who:
             past = "\n".join(f"[{'사용자' if m['who'] == 'user' else 'AI'}] {m['text'][-700:]}" for m in before[:at][-3:] if m["status"] == "done" and m["text"])
             text = q["text"] if len(q["text"]) <= 3000 else q["text"][:1500] + "\n(가운데 생략)\n" + q["text"][-1500:]
             files = f"\n(첨부한 파일: {', '.join(q['attach'])})" if q.get("attach") else ""
             try:
-                cheap = "-".join(x for x in auto_model("agy", 1) if x) if who == "agy" else ""
+                cheap = "-".join(x for x in auto_model("agy", 1) if x) if who == "agy" else auto_model("codex", 1)[0] if who == "codex" else ""
                 out = quick_ask(who, f"{JUDGE}\n\n=== 앞 대화 ===\n{past or '(없음)'}\n=== 질문 ===\n{text}{files}\n=== 끝 ===\n숫자:", 30, cheap)
                 found = re.search(r"[123]", out)
                 level = int(found[0]) if found else 2
@@ -1960,7 +1961,7 @@ def api_programs():
                 one["why"] = (f"코덱스 설정 파일(.codex\\config.toml)에 {conf}로 적혀 있음" if conf
                               else "설정 파일에 정한 모델이 없어 코덱스가 계정 요금제에 맞춰 고른 기본값")
                 if ai[k]["model"]:
-                    one["why"] = "이 채팅 프로그램에서 직접 고른 모델"
+                    one["why"] = "질문의 난이도에 따라 이 채팅 프로그램이 고름" if ai[k]["model"] == AUTO else "이 채팅 프로그램에서 직접 고른 모델"
         out.append(one)
     return {"programs": out, "vscode": bool(vscode())}
 
