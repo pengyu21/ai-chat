@@ -493,9 +493,9 @@ export function create(el, { pick, board }) {
     if (peek) n.setHours(Math.floor(peek.h), peek.h % 1 * 60);
     return n;
   }
-  function peekNext() {      // 시계를 누르면 오전, 점심, 오후, 퇴근, 밤을 차례로 미리 보고 10초 뒤 지금으로 돌아온다
+  function peekNext() {      // 시계를 누르면 오전, 점심, 오후, 퇴근, 밤을 차례로 미리 보고 5초 뒤 지금으로 돌아온다
     const list = [9, 12.5, 15.5, 18, 21.5], i = peek ? list.indexOf(peek.h) + 1 : 0;
-    peek = i < list.length ? { h: list[i], end: Date.now() + 10000 } : null;
+    peek = i < list.length ? { h: list[i], end: Date.now() + 5000 } : null;
     daylight();
   }
   // 참가자가 바뀌면 자리를 다시 놓는다. AI는 탁자 건너편, 나는 앞쪽
