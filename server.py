@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.14.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.15.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -1694,7 +1694,7 @@ def api_send(b):
             boss = lead_boss(members)
             if not boss:
                 awake([k for k in ("claude", "agy") if k in members and ready(k)])
-                raise ValueError("팀장 모드를 쓰려면 이 방에 클로드나 안티그래비티가 있어야 합니다")
+                raise ValueError("알아서 맡기려면 이 방에 클로드나 안티그래비티가 있어야 합니다")
             targets = [boss]
         elif council:
             targets = [a for a in (targets if len(targets) > 1 else members) if ready(a)]
