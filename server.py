@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.16.0"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.17.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -670,13 +670,13 @@ def _num(v):
         return None
 
 
-def dash_clean(d):
+def dash_clean(d, most=12, wide=24):
     """AI가 쓴 JSON을 화면이 믿고 그릴 수 있는 모양으로 줄인다. 쓸 내용이 없으면 ValueError"""
     if not isinstance(d, dict):
         raise ValueError("JSON 객체가 아닙니다")
     rows = lambda k, n: [x for x in (d.get(k) or []) if isinstance(x, dict)][:n] if isinstance(d.get(k), list) else []
     out = {"title": _txt(d.get("title"), 60) or "대시보드", "summary": _txt(d.get("summary"), 300)}
-    out["cards"] = [{"label": _txt(c.get("label"), 30), "value": _txt(c.get("value"), 24), "note": _txt(c.get("note"), 80),
+    out["cards"] = [{"label": _txt(c.get("label"), 30), "value": _txt(c.get("value"), wide), "note": _txt(c.get("note"), 80),
                      "tone": c.get("tone") if c.get("tone") in ("good", "warn", "bad") else "",
                      **({"progress": max(0, min(100, round(_num(c["progress"]))))} if _num(c.get("progress")) is not None else {})}
                     for c in rows("cards", 8) if _txt(c.get("label"), 30) or _txt(c.get("value"), 24)]
@@ -691,7 +691,7 @@ def dash_clean(d):
     for l in rows("lists", 4):
         items = [{"text": _txt(i.get("text"), 120), "note": _txt(i.get("note"), 80),
                   **({"done": bool(i["done"])} if isinstance(i.get("done"), bool) else {})}
-                 for i in (l.get("items") or [])[:12] if isinstance(i, dict) and _txt(i.get("text"), 120)]
+                 for i in (l.get("items") or [])[:most] if isinstance(i, dict) and _txt(i.get("text"), 120)]
         if items:
             out["lists"].append({"title": _txt(l.get("title"), 50), "items": items})
     if not (out["cards"] or out["charts"] or out["lists"] or out["summary"]):
@@ -712,10 +712,104 @@ def pull_dash(text):
         return text, None, f"대시보드 형식이 맞지 않아 반영하지 못했습니다({e})."
 
 
+# 방 폴더에 할일_대시보드.html(작업현황판)이 있으면 그 안의 자료(tasks, WORKS, NEXT, SITE, UPDATED, CHARTS)로 대시보드를 저절로 만든다
+BOARD = "할일_대시보드.html"
+JS_TOKEN = re.compile(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*|,(?=\s*[\]}])|[A-Za-z_]\w*(?=\s*:)', re.S)
+
+
+def js_var(html, name):
+    """현황판의 'var 이름 = 값;'을 읽는다. 값은 큰따옴표 글자, 숫자, 목록, 객체만 된다. 없으면 None"""
+    m = re.search(rf"^var {name}\s*=\s*", html, re.M)
+    if not m:
+        return None
+    fix = lambda t: t[0] if t[0][0] == '"' else f'"{t[0]}"' if re.match(r"[A-Za-z_]", t[0]) else ""
+    rest = html[m.end():].split("</script>")[0]
+    end = re.search(r"^[\]}];|;[ \t]*(?://[^\n]*)?\r?$", rest, re.M)      # 여러 줄이면 줄 맨 앞의 ]; 나 }; 에서 끝난다
+    if rest[:1] in "[{" and "\n" in rest[:rest.find(";") + 1]:
+        end = re.search(r"^[\]}];", rest, re.M)
+    if not end:
+        raise ValueError(f"{name}의 끝을 찾지 못했습니다")
+    raw = rest[:end.end()].rstrip()
+    raw = raw[:raw.rfind(";")]
+    text = JS_TOKEN.sub(fix, raw)
+    text = re.sub(r",(\s*[\]}])", r"\1", text)      # 마지막 쉼표 뒤에 설명글이 있던 경우
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        raise ValueError(f"{name}: {e}")
+
+
+def board_dash(html):
+    """작업현황판의 자료를 대시보드 모양으로 바꾼다"""
+    tasks = [t for t in js_var(html, "tasks") or [] if isinstance(t, dict)]
+    if not tasks:
+        raise ValueError("tasks가 없습니다")
+    works, nxt = js_var(html, "WORKS") or [], js_var(html, "NEXT") or {}
+    site, charts = js_var(html, "SITE") or {}, js_var(html, "CHARTS") or []
+    mine = [t for t in tasks if t.get("s") not in ("done", "hold") and (t.get("who") == "user" or t.get("s") == "user")]
+    ai = [t for t in tasks if t.get("s") in ("now", "wait") and t not in mine]
+    done, total = sum(t.get("s") == "done" for t in tasks), sum(t.get("s") != "hold" for t in tasks)
+    urgent = lambda t: (t.get("s") != "now", t.get("risk") != "high")
+    todo = lambda ts: [{"text": t.get("t"), "note": t.get("note"), "done": False} for t in ts]
+    cards = [{"label": "끝난 작업", "value": f"{done}건", "note": f"전체 {total}건 중", "tone": "good", "progress": done / max(1, total) * 100},
+             {"label": "AI가 할 일", "value": f"{len(ai)}건", "note": "차례대로 하나씩"},
+             {"label": "내가 확인할 일", "value": f"{len(mine)}건", "note": "급한 것부터 아래에", "tone": "warn" if mine else "good"}]
+    if site.get("result"):
+        cards.append({"label": "실제 상태", "value": site["result"], "note": site.get("note"), "tone": "good" if site["result"] == "정상" else "warn"})
+    if nxt.get("title"):
+        cards.append({"label": "다음 차례", "value": nxt["title"], "note": ""})
+    for c in charts:
+        if c.get("type") == "line" and len(c.get("items") or []) > 1:
+            a, b = c["items"][0], c["items"][-1]
+            cards.append({"label": str(c.get("title", "")).split("(")[0], "value": f"{b['value']}{c.get('unit', '')}",
+                          "note": f"{b['name']} 기준. {a['name']}에는 {a['value']}{c.get('unit', '')}"})
+    title = re.search(r"<title>(.*?)</title>", html, re.S)
+    return dash_clean({"title": title[1] if title else "작업현황", "cards": cards, "charts": charts,
+                       "summary": f"{js_var(html, 'UPDATED') or ''} 기준. {nxt.get('desc') or ''}",
+                       "lists": [{"title": "내가 확인할 일", "items": todo(sorted(mine, key=urgent))},
+                                 {"title": "AI가 할 일", "items": todo(sorted(ai, key=lambda t: t.get("s") != "now"))},
+                                 {"title": "최근 끝난 작업", "items": [{"text": w.get("what"), "note": w.get("when"), "done": True}
+                                                                for w in works if w.get("kind") == "site"][:8]}]}, 40, 40)
+
+
+def sync_dash(rid):
+    """작업현황판 파일이 바뀌었으면 방의 대시보드를 새로 만든다. lock을 잡고 부른다"""
+    r = peek_room(room_path(rid))
+    f = WORK / r["folder"] / BOARD if r.get("folder") else None
+    old = r.get("dash") or {}
+    try:
+        s = f.stat() if f else None
+    except OSError:
+        s = None
+    if not s:
+        if old.get("auto"):         # 파일이 없어지면 마지막 내용을 남기고 보통 대시보드로 돌린다
+            r = load_room(rid)
+            for k in ("auto", "src", "err"):
+                r["dash"].pop(k, None)
+            save_room(r)
+        return
+    src = f"{s.st_mtime_ns}-{s.st_size}"
+    if old.get("src") == src:
+        return
+    try:
+        new = {**board_dash(f.read_text(encoding="utf-8-sig")), "by": "", "time": s.st_mtime, "auto": True, "src": src}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:     # 고치다 만 파일이면 이전 내용을 그대로 둔다
+        if not old:
+            return
+        new = {**old, "auto": True, "src": src, "err": _txt(e, 120)}
+    r = load_room(rid)
+    r["dash"] = new
+    save_room(r)
+
+
 def dash_note(room, target):
     """AI에게 주는 대시보드 안내. 지금 대시보드는 사용자가 대시보드 이야기를 할 때만 붙여 길이를 아낀다"""
     if target.get("stage") in ("opinion", "review") or (target.get("lead") or {}).get("job") == "run":
         return ""
+    if (room.get("dash") or {}).get("auto"):
+        return (f"\n이 방의 대시보드(화면 위 버튼과 3D 칠판)는 작업 폴더의 {BOARD} 안 자료(tasks, WORKS, NEXT, SITE, UPDATED, CHARTS)에서 프로그램이 저절로 만든다. "
+                "대시보드를 고치려면 그 파일의 자료를 고친다. ```대시보드 블록은 쓰지 않는다. 자료의 글자는 큰따옴표로 쓰고, 각 자료의 닫는 ]; 나 }; 는 줄 맨 앞에 둔다. "
+                "파일을 고칠 권한이 없는 답이면 무엇을 바꿔야 하는지만 알려 준다.")
     ask = next((m for m in room["messages"] if m["id"] == target.get("round")), None)      # 이번 차례의 사용자 질문
     d = room.get("dash")
     if d and ask and DASH_WORDS.search(ask.get("text", "")):
@@ -2850,6 +2944,10 @@ class Handler(BaseHTTPRequestHandler):
                     p = room_path(u.path[len("/api/room/"):])
                     if not p.exists():
                         raise ValueError("채팅방이 없습니다")
+                    try:
+                        sync_dash(p.stem)
+                    except OSError as e:        # 대시보드를 못 고쳐도 대화는 보여 준다
+                        print("대시보드를 새로 고치지 못했습니다", repr(e)[:200])
                     r = peek_room(p)
                     rev = room_rev(p)
                     lv = {m["id"]: dict(live[m["id"]]) for m in r["messages"] if m["id"] in live}

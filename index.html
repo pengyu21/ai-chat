@@ -617,12 +617,12 @@ function roomStats(){const M=room.messages,asks=M.filter(m=>m.who==='user'),ans=
     perDay={title:'최근 14일 질문 수',type:'bar',unit:'개',items:days.map(d=>({name:`${d.getMonth()+1}/${d.getDate()}`,value:asks.filter(m=>{const t=new Date(m.time*1000);return t>=d&&t<new Date(+d+864e5)}).length}))};
   const sleep=mates().filter(m=>sleepOf(m)),use=mates().filter(m=>m.tracked&&m.ready).map(m=>{const l=(m.usage?.limits||[]).filter(x=>x.main);return l.length?{label:m.name+' 사용량',value:Math.min(...l.map(x=>x.left))+'%',progress:Math.min(...l.map(x=>x.left)),tone:sleepOf(m)?'bad':Math.min(...l.map(x=>x.left))<LOW?'warn':'',note:sleepOf(m)?`💤 자는 중, ${left(sleepOf(m).wake)}`:'남은 양'}:null}).filter(Boolean);
   return {cards:[...cards,...use],charts:[...(byAi.items.length?[byAi]:[]),perDay],sleep}}
-function openDash(){if(!room)return;const g=$('#dashdlg'),d=room.dash,r=info();
+function openDash(){if(!room)return;const g=$('#dashdlg'),d=room.dash,r=info();g.dataset.src=d?.src||'';
   $('#dashTitle').textContent=(d?.title||'대시보드')+' · '+(room.kind==='dm'?ai(r.ai).name+'와 1:1':r.title);
-  $('#dashBy').textContent=d?`${ai(d.by)?.name||d.by}가 ${day(d.time)} ${clock(d.time)}에 만듦 · 대화로 "대시보드 고쳐 줘"라고 하면 바뀝니다`:'아직 AI가 만든 대시보드가 없습니다';
-  $('#dashClear').hidden=!d;$('#dashAsk').textContent=d?'AI에게 고쳐 달라고 하기':'AI에게 만들어 달라고 하기';
+  $('#dashBy').textContent=d?.auto?`작업현황판(할일_대시보드.html)에서 자동으로 읽음 · ${day(d.time)} ${clock(d.time)} 내용${d.err?' · ⚠ 파일 형식이 잘못되어 이전 내용을 보여 줍니다':''}`:d?`${ai(d.by)?.name||d.by}가 ${day(d.time)} ${clock(d.time)}에 만듦 · 대화로 "대시보드 고쳐 줘"라고 하면 바뀝니다`:'아직 AI가 만든 대시보드가 없습니다';
+  $('#dashClear').hidden=!d||!!d.auto;$('#dashAsk').hidden=!!d?.auto;$('#dashAsk').textContent=d?'AI에게 고쳐 달라고 하기':'AI에게 만들어 달라고 하기';
   const st=roomStats();
-  $('#dashBody').innerHTML=(d?`<section class="dsec"><h3>📊 ${esc(d.title)}<small>AI가 만든 대시보드</small></h3>${d.summary?`<p class="dsum">${esc(d.summary)}</p>`:''}${dashParts(d,'var(--agy)')}${d.mid?`<button class="bare" data-jump="${d.mid}" data-dashgo>만든 답 보기</button>`:''}</section>`
+  $('#dashBody').innerHTML=(d?`<section class="dsec"><h3>📊 ${esc(d.title)}<small>${d.auto?'작업현황판이 바뀌면 저절로 바뀝니다':'AI가 만든 대시보드'}</small></h3>${d.summary?`<p class="dsum">${esc(d.summary)}</p>`:''}${dashParts(d,'var(--agy)')}${d.mid?`<button class="bare" data-jump="${d.mid}" data-dashgo>만든 답 보기</button>`:''}</section>`
     :`<section class="dsec dempty"><b>이 방의 대시보드를 만들어 볼까요?</b>위의 노란 버튼을 누르면 입력창에 요청이 들어갑니다. 보내면 AI가 대화와 작업 폴더의 자료로 중요한 숫자, 진행 상황, 할 일을 정리해 여기와 3D 회의실 칠판에 띄웁니다.<br>파일 권한이 없는 방에서도 만들 수 있습니다.</section>`)
     +'<section class="dsec" id="dashLog" hidden></section>'
     +`<section class="dsec"><h3>🧭 방 활동 현황<small>대화 기록에서 자동으로 셉니다</small></h3>${dashParts(st,'#5b6b80')}</section>`;
@@ -728,6 +728,6 @@ document.addEventListener('click',run(async e=>{const b=e.target.closest('button
   else if(d.set){const m=ai(d.set);if(await ask(m.name+' 설정',`<label for="ar">역할</label><textarea id="ar" rows="4">${esc(m.role)}</textarea>`,'저장')){await api('/api/ai',{id:m.id,role:$('#ar').value});note();await refresh()}}}));
 if(location.hash)history.replaceState(null,'','/');
 let down=false,quit=false;
-(async function poll(){if(quit)return;try{await refresh();if(down)note();down=false}catch(e){if(quit)return;down=true;note(e.message)}setTimeout(poll,room?.busy?800:1500)})();
+(async function poll(){if(quit)return;try{await refresh();const g=$('#dashdlg');if(g.open&&(room?.dash?.src||'')!==g.dataset.src)openDash();if(down)note();down=false}catch(e){if(quit)return;down=true;note(e.message)}setTimeout(poll,room?.busy?800:1500)})();
 setInterval(tick,1000);
 </script></body></html>
