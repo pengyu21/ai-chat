@@ -213,10 +213,12 @@ function person(id, tag) {
     mesh(ball(.046, 16, 12), dark, s * .128, 0, .316, eyes).scale.set(.85, 1.25, .5);
     mesh(ball(.014, 8, 6), glow('#fff'), s * .128 + .014, .026, .34, eyes);
     hd(ball(.05, 12, 8), glow('#ff9c86', { transparent: true, opacity: .45 }), s * .212, .185, .262).scale.set(1, .6, .3);
-    hd(pill(.012, .06), hair, s * .13, .385, .315, 0, 0, PI / 2 - s * .13);
+    hd(new T.TorusGeometry(.072, .0125, 8, 18, 1.7), hair, s * .135, .345, .312, -.12, 0, PI / 2 - .85 + s * .06);     // 위로 둥근 눈썹
   }
-  const mouth = hd(ball(.04, 14, 10), mat('#8d3b32'), 0, .16, .322);
-  mouth.scale.set(1, .25, .4);
+  // 입꼬리가 올라간 입. 말할 때는 아래쪽 반달(mouth)이 벌어진다
+  const lip = mat('#8d3b32'), mouth = hd(new T.SphereGeometry(.052, 18, 10, 0, PI * 2, PI / 2, PI / 2), lip, 0, .178, .318);
+  mouth.scale.set(1.1, .4, .4);
+  hd(new T.TorusGeometry(.078, .0105, 8, 22, 2.1), lip, 0, .232, .322, .1, 0, -PI / 2 - 1.05);
   // 머리카락
   const S = L.hair, covered = L.hat === 'cap' || L.hat === 'beret', lump = (r, x, y, z, sx, sy, sz, rz = 0, rx = 0) => hd(ball(r, 18, 14), hair, x, y, z, rx, 0, rz).scale.set(sx, sy, sz);
   const crown = hd(new T.SphereGeometry(.375, 32, 20, 0, PI * 2, 0, PI * .5), hair, 0, .33, -.03, -.28);
@@ -786,7 +788,7 @@ export function create(el, { pick, board }) {
     for (const [a, v] of [['x', hx], ['y', hy], ['z', hz]]) p.head.rotation[a] = ease(p.head.rotation[a], v, 5, dt);
     p.blink -= dt; if (p.blink < -.13) p.blink = 2 + Math.random() * 4;
     p.eyes.scale.y = p.blink < 0 && !still ? .12 : 1;
-    p.mouth.scale.y = talking && !still ? .35 + Math.abs(Math.sin(t * 12)) * .75 : .25;
+    p.mouth.scale.y = talking && !still ? .35 + Math.abs(Math.sin(t * 12)) * .75 : .4;
     p.ring.material.opacity = ease(p.ring.material.opacity, p.picked ? .95 : 0, 8, dt);
   }
 
