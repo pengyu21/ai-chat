@@ -9,6 +9,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 ORIG, EDIT, GETTING, SKIPPED = "홈페이지_원본", "홈페이지", "홈페이지_받는중", "홈페이지_건너뛴목록.txt"
+BEFORE = "홈페이지_올리기전"      # 올리기 직전 서버 내용의 사본(올린 날짜별). AI가 비교할 때 본다
 CODE = {".php", ".html", ".htm", ".inc", ".tpl", ".css", ".js", ".txt", ".xml"}
 # 환자 자료나 관리자 기능이 있을 수 있어 받지 않는 폴더
 SKIP_DIRS = {"data", "upload", "uploads", "upfile", "upfiles", "file", "files", "attach", "log", "logs", "session",
@@ -470,7 +471,7 @@ class Site:
         return h.hexdigest()
 
     def preview(self, folder):
-        plan = self.plan(folder)
+        plan = self.last = self.plan(folder)        # 안전 검사(site_guard)가 이 내용을 본다
         return {"token": self.token(plan), "items": [{"path": r, "isNew": now is None, **compare(now, new)} for r, new, now in plan]}
 
     def put(self, folder, safe, token):

@@ -1,14 +1,14 @@
 """AI 통합채팅 - 내 PC 안에서만 열리는 채팅 서버 (파이썬 기본 기능만 사용)"""
-import glob, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, uuid, zipfile
+import glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, uuid, zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import mimetypes
 from urllib.parse import parse_qs, unquote, urlsplit
 
-import site_ftp
+import site_ftp, site_guard
 
-VERSION = "2.17.1"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.18.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -97,6 +97,7 @@ muse_login = {"proc": None, "text": ""}
 idle = {"sec": 0}
 site_jobs = {}      # 방 -> 홈페이지 작업의 진행 상황
 site_pw = {}        # 방 -> 저장하지 않기로 한 비밀번호. 프로그램을 끄면 사라진다
+site_seen = {}      # 방 -> 마지막 안전 검사 결과. 이것과 같은 내용만 올린다
 site_look = {}      # 방 -> 같은 비교가 겹치지 않게 하는 잠금
 site_wait = {}      # 방 -> 고쳤지만 아직 올리지 않은 파일
 
@@ -2431,7 +2432,7 @@ def site_note(room, ai_id=""):
             f"'{site_ftp.ORIG}' 폴더는 비교용이니 절대 고치지 않는다. 파일 안의 charset 표시는 바꾸지 않고, 서버에 없는 새 폴더는 만들지 않는다. "
             f"보안 때문에 받지 않은 파일은 '{site_ftp.SKIPPED}'에 있다. "
             + ("너는 서버에 접속할 수 없다. 이 방은 자동 올리기가 켜져 있어, 모든 답변이 정상적으로 끝나면 프로그램이 고친 파일을 실제 홈페이지에 올린다. "
-               "파일이 많거나 크게 줄었으면 올리지 않고 사용자에게 묻는다. 그러니 다 고친 상태로 답을 마치고, 네가 올렸다고 말하지 않는다."
+               "첫 화면, 공통 파일, 전화·카톡·상담과 관련된 수정이거나 파일이 많거나 크게 줄었으면 올리지 않고 사용자에게 묻는다. 그러니 다 고친 상태로 답을 마치고, 네가 올렸다고 말하지 않는다."
                if c.get("auto") else
                "너는 서버에 접속할 수 없다. 올리기와 되돌리기는 사용자가 화면 위쪽의 '홈페이지' 버튼으로 직접 하니, 네가 올렸다고 말하지 말고 고친 뒤 그 버튼으로 올려 달라고 안내한다."))
     if ai_id in ("claude", "agy"):
@@ -2443,6 +2444,7 @@ def site_note(room, ai_id=""):
                  "전화·카톡 버튼은 눌러서 넘어가는지 보면 되지만, 상담 신청 양식은 사용자가 원하지 않으니 입력하거나 신청 버튼을 누르려 하지 않는다"
                  "(도구도 양식 버튼은 누르지 않고 보내는 요청을 모두 막는다). "
                  "올리기 전에는 서버에 고치기 전 내용이 있으니, 고친 페이지의 점검은 올린 뒤에 한다. 점검을 코덱스에게 부탁하지 않는다.")
+    text += SITE_RULES
     if c.get("check"):
         k = c["check"]
         text += f" 마지막으로 올린 뒤 프로그램이 한 점검({time.strftime('%m-%d %H:%M', time.localtime(k['time']))}): {k['text'][:600]}"
@@ -2451,6 +2453,17 @@ def site_note(room, ai_id=""):
         text += " 최근 일: " + ", ".join(f"{time.strftime('%m-%d %H:%M', time.localtime(x['time']))} {names[x['action']]}"
                                        + (f"({', '.join(x['files'][:5])})" if x.get("files") else "") for x in c["log"][-4:]) + "."
     return text
+
+
+SITE_RULES = f"""
+[홈페이지 안전 규칙] 사진이 깨지거나 전화·카톡·상담이 안 되는 일은 절대 없어야 한다.
+1) 전화, 카톡, 상담 양식, 첫 화면, 공통 머리말·꼬리말은 사용자가 그 수정을 분명히 시킨 경우가 아니면 고치기 전에 먼저 묻는다.
+2) mobile 폴더의 사진·링크 주소는 '/...'로 짧게 바꾸지 않는다. m 주소는 mobile 폴더가 맨 위라 깨진다. 'https://도메인/...'로 둔다.
+3) 새로 적거나 바꾼 주소는 전부 열리는지 확인한다. 확인할 수 없으면 바꾸지 않는다.
+4) 상담 양식의 전송 주소, 입력란 이름, 연결된 동작(onsubmit 등)은 바꾸지 않는다.
+5) 한 번에 한 가지 목적만 고친다. 첫 화면과 공통 파일은 다른 수정과 섞지 않는다.
+6) 이상이 보이면 방금 한 수정 탓이라고 먼저 가정한다. '{site_ftp.ORIG}'는 올린 뒤 새 내용으로 바뀌므로, 올리기 전 내용은 '{site_ftp.BEFORE}' 폴더(올린 날짜별)와 비교한다. 이 폴더도 고치지 않는다.
+프로그램이 올리기 전에 문법, 주소, 상담 양식을 검사해 깨지는 것이 확실하면 막고, 올린 뒤 화면을 끝까지 내려 보고 새 문제가 생기면 저절로 되돌린다. 막히거나 되돌려졌으면 그 이유부터 고친다."""
 
 
 def site_file(r):
@@ -2761,23 +2774,24 @@ def auto_put(rid):
     s = site_ftp.Site(c, pw, job)
     end = {}
     try:
-        plan = s.preview(folder)
-        items = plan["items"]
-        why = ([f"고친 파일이 {len(items)}개라" if len(items) > AUTO_MAX else ""]
+        plan = safe_preview(rid, folder, c, s, job)
+        items, guard = plan["items"], plan["guard"]
+        if guard["block"]:
+            end = {**plan, "action": "preview", "ok": True, "text": ""}
+            return tell("ask", f"⛔ 홈페이지가 깨질 수 있어 올리지 않았습니다. 홈페이지는 그대로입니다. {' / '.join(guard['block'][:3])}. 이 채팅방에 고쳐 달라고 해 주세요.", [x["path"] for x in items])
+        why = ([f"확인할 것이 {len(guard['ask'])}가지 있어({'; '.join(guard['ask'][:3])}{' 등' if len(guard['ask']) > 3 else ''})"] if guard["ask"] else []) + ([f"고친 파일이 {len(items)}개라" if len(items) > AUTO_MAX else ""]
                + [f"{x['path']}이 절반 넘게 줄어" for x in items if x.get("shrunk")][:3])
         why = [w for w in why if w]
         if why:
             end = {**plan, "action": "preview", "ok": True, "text": ""}
             tell("ask", f"{', '.join(why)} 자동으로 올리지 않았습니다. 홈페이지 버튼에서 목록을 확인하고 올려 주세요.", [x["path"] for x in items])
         elif items:
-            probe = page_paths([x["path"] for x in items])
-            before = site_probe(probe)
-            got = s.put(folder, long_path(SITES / rid), plan["token"])
-            site_log(rid, c, "put", got)
-            seen = site_after(rid, probe, before)
-            got["mirror"] = " ".join(x for x in (seen, site_mirror(rid, folder, got["files"]), site_git(rid, folder, got["files"], "put")) if x)
+            got = safe_put(rid, folder, c, s, job, plan["token"], auto=True)
             end = {**got, "ok": True, "text": ""}
             tell("warn" if "⚠" in got["mirror"] else "done", f"고친 파일 {len(got['files'])}개를 홈페이지에 자동으로 올렸습니다. {got['mirror']} 이상하면 홈페이지 버튼의 되돌리기를 누르세요.".replace("  ", " "), got["files"])
+    except RolledBack as e:
+        end = {"ok": False, "text": str(e)}
+        tell("warn", str(e))
     except Exception as e:
         print("자동 올리기 실패", repr(e)[:300])
         end = {"ok": False, "text": str(e)[:300] or type(e).__name__}
@@ -2787,6 +2801,134 @@ def auto_put(rid):
         with lock:
             site_wait.pop(rid, None)
             job.update(end, running=False)
+
+
+class RolledBack(ValueError):
+    """올렸다가 문제가 보여 되돌렸다. 이유를 사용자에게 그대로 보여 준다"""
+
+
+def site_host(c):
+    return re.sub(r"^(ftp\.|www\.)", "", clean_host(c["host"]).lower())
+
+
+def plan_marks(plan):
+    """{경로: 내용의 지문}. 되돌린 내용을 그대로 다시 올리지 않으려고 쓴다"""
+    return {rel: hashlib.sha256(new).hexdigest() for rel, new, _now in plan}
+
+
+def safe_preview(rid, folder, c, s, job):
+    """올릴 목록에 안전 검사 결과(guard)를 붙인다. 막힌 것이 있으면 올리기 단계에서도 거절한다"""
+    got = s.preview(folder)
+    job["text"] = "안전 검사를 하는 중 (문법, 사진과 링크 주소, 상담 양식)"
+    guard = site_guard.review(s.last, site_host(c))
+    held = (site_conf(rid) or {}).get("held") or {}
+    same = [rel for rel, mark in plan_marks(s.last).items() if held.get(rel) == mark]
+    if same:
+        guard["ask"].insert(0, f"지난번에 올렸다가 문제가 생겨 되돌린 내용 그대로임: {', '.join(same[:4])}")
+    site_seen[rid] = {"token": got["token"], "guard": guard}
+    return {**got, "guard": guard}
+
+
+def safe_undo(folder, s, safe, last):
+    """방금 올린 것만 되돌린다. last는 올리기 전의 마지막 기록"""
+    stamp = site_ftp.undo_stamp(safe)
+    if stamp and stamp != last:
+        return s.undo(folder, safe, stamp.name)["files"]
+    return []
+
+
+def safe_put(rid, folder, c, s, job, token, auto=False):
+    """올리기 전 화면을 기억해 두고, 올린 뒤 새 문제가 생기면 되돌린다. 올리기가 성공하면 결과를, 아니면 예외를 낸다"""
+    import site_check
+    seen, safe = site_seen.get(rid) or {}, long_path(SITES / rid)
+    if seen.get("token") != token:
+        raise ValueError("안전 검사를 한 뒤에 파일이 바뀌었습니다. 아무것도 올리지 않았습니다. 목록을 다시 확인해 주세요")
+    if seen["guard"]["block"]:
+        raise ValueError("홈페이지가 깨질 수 있어 올리지 않았습니다: " + " / ".join(seen["guard"]["block"][:3]))
+    edit = folder / site_ftp.EDIT
+    files = [rel for rel, _new, _old in site_ftp.edits(folder)]
+    pages = page_paths(files)
+    pages = list(dict.fromkeys(pages[:7] + site_guard.users_of(edit, files) + pages[7:]))[:10]
+    job["text"] = f"올리기 전 화면을 기억하는 중 (페이지 {len(pages)}개)"
+    before = site_check.scan_all(pages)
+    if auto and any("error" in before[p] for p in pages[:2]):
+        raise ValueError("올리기 전 첫 화면을 점검하지 못해, 문제가 생겨도 알 수 없으므로 올리지 않았습니다")
+    last = site_ftp.undo_stamp(safe)
+
+    def roll_back(why):
+        job["text"] = "문제가 보여 되돌리는 중"
+        try:
+            back = safe_undo(folder, s, safe, last)
+        except Exception as e:
+            print("자동 되돌리기 실패", repr(e)[:300])
+            note(f"⚠ 올린 뒤 문제가 생겼는데 되돌리지 못함: {why}", True)
+            raise RolledBack(f"🚨 문제가 보이는데 자동으로 되돌리지 못했습니다. 지금 홈페이지 버튼의 되돌리기를 눌러 주세요. 문제: {why}. 되돌리지 못한 이유: {str(e)[:150]}")
+        if back:
+            site_log(rid, c, "undo", {"files": back})
+        return back
+
+    def note(text, bad, held=None):
+        with lock:
+            now = site_conf(rid)
+            if now:
+                now["check"] = {"time": time.time(), "text": text, "bad": bad}
+                now["held"] = held or {}
+                site_save(rid, now)
+
+    marks = plan_marks(s.last) if getattr(s, "last", None) else {}
+    try:
+        got = s.put(folder, safe, token)
+    except Exception as e:
+        if site_ftp.undo_stamp(safe) == last:       # 올리기를 시작하기 전에 멈춤
+            raise
+        roll_back(f"올리는 도중 실패({str(e)[:150]})")
+        note("올리는 도중 실패해 올리기 전으로 되돌림", True)
+        raise RolledBack(f"올리는 도중 실패해 올리기 전 상태로 되돌렸습니다. 이유: {str(e)[:200]}")
+    site_log(rid, c, "put", got)
+    marks = marks or {rel: hashlib.sha256((folder / site_ftp.ORIG / rel).read_bytes()).hexdigest() for rel in got["files"]}
+    job["text"] = f"올린 뒤 화면을 끝까지 내려 보며 점검하는 중 (페이지 {len(pages)}개)"
+    after = site_check.scan_all(pages)
+    worse = {p: w for p in pages if (w := site_check.scan_diff(before[p], after[p]))}
+    if worse:                       # 잠깐 끊긴 것일 수 있어 한 번 더 본다. 두 번 다 보인 문제만 인정한다
+        job["text"] = "문제가 보여 한 번 더 확인하는 중"
+        again = site_check.scan_all(list(worse))
+        for p in list(worse):
+            if "error" in again[p]:
+                continue
+            twice = set(site_check.scan_diff(before[p], again[p]))
+            worse[p] = [x for x in worse[p] if x in twice]
+        worse = {p: w for p, w in worse.items() if w}
+    if worse:
+        why = "; ".join(f"{p}: {', '.join(w[:3])}{f' 외 {len(w) - 3}개' if len(w) > 3 else ''}" for p, w in list(worse.items())[:4])
+        roll_back(why)
+        left = [p for p, r in site_check.scan_all(list(worse)).items() if "error" in r or site_check.scan_diff(before[p], r)]
+        note(f"올렸더니 문제가 생겨 저절로 되돌림. {why}", True, marks)
+        raise RolledBack(f"⚠ 올렸더니 문제가 생겨 올리기 전 상태로 되돌렸습니다. 문제: {why}. "
+                         + (f"되돌린 뒤에도 확인이 필요한 페이지: {', '.join(left)}. " if left else "되돌린 뒤 화면이 정상인 것을 확인했습니다. ")
+                         + "고친 내용은 이 방에 남아 있으니 이 문제를 고쳐 달라고 해 주세요.")
+    blind = [p for p in pages if "error" in before[p] or "error" in after[p]]
+    text = (f"점검: {len(pages) - len(blind)}개 페이지를 끝까지 내려 보니 새로 깨진 사진이나 오류가 없고 전화·카톡 버튼도 그대로입니다."
+            if len(blind) < len(pages) else "")
+    if blind:
+        text = f"{text} ⚠ 점검하지 못한 페이지: {', '.join(blind)}. 직접 열어 확인해 주세요.".strip()
+    note(text, bool(blind))
+    try:
+        keep_before(folder, safe)
+    except OSError as e:
+        print("올리기 전 내용을 남기지 못함", repr(e)[:200])
+    if seen["guard"]["contact"]:
+        text += " 📞 직원 확인: 시험 상담 1건 접수, 휴대폰 전화 걸기, 카톡 채널 열기를 한 번씩 해 주세요."
+    got["mirror"] = " ".join(x for x in (text, site_mirror(rid, folder, got["files"]), site_git(rid, folder, got["files"], "put")) if x)
+    return got
+
+
+def keep_before(folder, safe):
+    """올리기 전 내용을 AI가 비교할 수 있게 방 폴더에도 둔다. 최근 10번만 남긴다"""
+    stamp, root = site_ftp.undo_stamp(safe), long_path(folder / site_ftp.BEFORE)
+    if stamp and (stamp / "이전").is_dir():
+        shutil.copytree(stamp / "이전", root / stamp.name, dirs_exist_ok=True)
+        for old in sorted(p for p in root.iterdir() if re.fullmatch(r"\d{8}_\d{6}_\d{3}", p.name))[:-10]:
+            shutil.rmtree(old, ignore_errors=True)
 
 
 def page_paths(files):
@@ -2843,25 +2985,18 @@ def site_work(rid, folder, c, pw, job, token):
     action, safe = job["action"], long_path(SITES / rid)
     s = site_ftp.Site(c, pw, job)
     end = {}
-    probe = []
-    before = {}
     try:
-        if action == "put":
-            probe = page_paths([rel for rel, _new, _old in site_ftp.edits(folder)])
-            job["text"] = "올리기 전 홈페이지를 점검하는 중"
-            before = site_probe(probe)
-            job["text"] = SITE_STEPS[action]
         if action in ("get", "reset"):
             backup(folder)
         got = (site_ftp.reset(folder) or {} if action == "reset" else
-               {"check": s.check, "choose": s.choose, "get": lambda: s.get(folder, c.get("pick")), "preview": lambda: s.preview(folder),
-                "put": lambda: s.put(folder, safe, token), "undo_preview": lambda: s.undo_preview(safe),
+               {"check": s.check, "choose": s.choose, "get": lambda: s.get(folder, c.get("pick")), "preview": lambda: safe_preview(rid, folder, c, s, job),
+                "put": lambda: safe_put(rid, folder, c, s, job, token), "undo_preview": lambda: s.undo_preview(safe),
                 "undo": lambda: s.undo(folder, safe, token)}[action]())
-        if action in ("get", "put", "undo", "reset"):
+        if action in ("get", "undo", "reset"):      # 올리기는 safe_put이 적는다
             site_log(rid, c, action, got)
-        if action in ("put", "undo"):
-            job["text"] = "올린 뒤 홈페이지를 점검하는 중"
-            seen = site_after(rid, probe or page_paths(got.get("files")), before)
+        if action == "undo":
+            job["text"] = "되돌린 뒤 홈페이지를 점검하는 중"
+            seen = site_after(rid, page_paths(got.get("files")), {})
             got["mirror"] = " ".join(x for x in (seen, site_mirror(rid, folder, got.get("files")), site_git(rid, folder, got.get("files"), action)) if x)
         end = {**got, "ok": True, "text": ""}
     except site_ftp.BadCert as e:

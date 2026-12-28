@@ -3,6 +3,7 @@
 사용: python site_check.py [경로 ...]              예: python site_check.py 첫화면 nose/deviated.php 모바일:첫화면
      python site_check.py --화면 [경로 ...]        PC의 크롬으로 화면을 그려 그림 파일로 남긴다
      python site_check.py --눌러보기 모바일:첫화면 .btn_gnb 코성형    버튼을 차례로 눌러 본다(보내는 요청은 막음)
+     python site_check.py --전체 [경로 ...]        화면을 끝까지 내려 깨진 사진, 스크립트 오류, 전화·카톡 버튼을 본다
      python site_check.py --mcp                     AI에게 붙이는 전용 도구(MCP)로 실행한다
 경로 적는 법
   첫화면, nose/deviated.php          PC 홈페이지(byulstar.com)
@@ -119,7 +120,14 @@ def shoot(url, phone, wait=6):
     exe = browser()
     if not exe:
         raise RuntimeError("이 PC에 크롬이나 엣지가 없어 화면을 그리지 못했습니다")
-    w, h = PHONE if phone else PC
+    if phone:               # 크롬 창은 390px까지 줄지 않아 오른쪽이 잘린 그림이 된다. 휴대폰 흉내로 찍는다
+        tab = Tab(True)
+        try:
+            tab.open(url, wait)
+            return tab.shot()
+        finally:
+            tab.close()
+    w, h = PC
     tmp = Path(tempfile.mkdtemp(prefix="sitecheck_"))
     try:
         png = tmp / "shot.png"
@@ -486,6 +494,124 @@ def press(page, taps, wait=6, auto=False):
     return "\n".join(lines), pics
 
 
+# ---------- 화면을 끝까지 내려 보는 점검 ----------
+# 올리기 전과 뒤에 똑같이 보고 견준다. 원래 있던 문제는 탓하지 않고, 새로 생긴 문제만 고른다.
+SCAN_JS = r"""
+(async function(){
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)),own=h=>h===SITE||h.endsWith('.'+SITE);
+  const shown=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'};
+  const out={popup:[]};
+  for(const e of document.querySelectorAll(POPUP)){if(!shown(e))continue;const r=e.getBoundingClientRect();
+    if(getComputedStyle(e.offsetParent||e).position==='static')continue;
+    if(r.right>innerWidth+8||r.left<-8)out.popup.push((e.id?'#'+e.id:'')+'.'+(e.className||e.tagName));
+    if(!(e.closest('a')&&/^http/i.test(e.closest('a').getAttribute('href')||'')))try{e.click()}catch(_){}}
+  for(const i of document.images)i.loading='eager';
+  for(let y=0,n=0;y<document.documentElement.scrollHeight&&n<80;y+=innerHeight*.9,n++){scrollTo(0,y);await wait(120)}
+  for(const i of document.images)i.loading='eager';
+  const end=Date.now()+15000;while(Date.now()<end&&[...document.images].some(i=>i.getAttribute('src')&&!i.complete))await wait(300);
+  const imgs=[...document.images].filter(i=>i.getAttribute('src'));
+  out.images=imgs.length;out.slow=imgs.filter(i=>!i.complete).length;
+  out.broken=[...new Set(imgs.filter(i=>i.complete&&!i.naturalWidth).map(i=>i.currentSrc||i.src))];
+  const press=q=>{let n=0,ok=0;for(const e of document.querySelectorAll(q)){n++;if(ok||!shown(e))continue;
+    e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,
+    t=document.elementFromPoint(x,y);if(t&&(e===t||e.contains(t)||t.contains(e)&&t.closest('a')===e))ok++}return {all:n,ok}};
+  out.tel=press("a[href^='tel:'],area[href^='tel:'],a[href*='/link/phone']");
+  out.kakao=press("a[href*='/kakao.php'],a[href*='pf.kakao'],a[href*='open.kakao'],area[href*='kakao']");
+  out.forms=[...document.forms].map(f=>({action:f.getAttribute('action')||'',names:[...new Set([...f.elements].map(e=>e.name).filter(Boolean))].sort()})).filter(f=>f.names.length);
+  out.php=(document.body&&document.body.innerText.match(/(Fatal error|Parse error|Warning|Notice): .{0,80}/)||[''])[0];
+  out.title=document.title;out.size=(document.body&&document.body.innerHTML.length)||0;out.url=location.href;return out})()
+"""
+
+
+class Scan(Tab):
+    """화면을 그리는 동안 난 스크립트 오류와 못 받은 파일을 모은다. 동영상은 전송량을 아끼려고 받지 않는다"""
+
+    def new_page(self):
+        self.errors, self.failed, self.status = set(), set(), {}
+        super().new_page()
+        self.call("Runtime.enable")
+        self.call("Network.enable")
+
+    def event(self, msg):
+        m, p = msg.get("method"), msg.get("params") or {}
+        if m == "Fetch.requestPaused" and p.get("resourceType") == "Media":
+            self.send({"id": -1, "method": "Fetch.failRequest", "params": {"requestId": p["requestId"], "errorReason": "BlockedByClient"}, "sessionId": self.sid})
+            return
+        if m == "Runtime.exceptionThrown":
+            d = p.get("exceptionDetails") or {}
+            frames = (d.get("stackTrace") or {}).get("callFrames") or [{}]
+            text = ((d.get("exception") or {}).get("description") or d.get("text") or "").split("\n")[0][:140]
+            self.errors.add((d.get("url") or frames[0].get("url") or "", text))
+        elif m == "Network.responseReceived":
+            r = p.get("response") or {}
+            if p.get("type") == "Document":
+                self.status.setdefault(r.get("url", "").split("#")[0], r.get("status"))
+            elif r.get("status", 0) >= 400 and p.get("type") in ("Image", "Script", "Stylesheet", "Font"):
+                self.failed.add(r.get("url", ""))
+        super().event(msg)
+
+
+def scan(page, wait=3):
+    """한 페이지를 끝까지 내려 본 결과. 도구가 실패하면 {"error": 이유}"""
+    sites = hosts()
+    if not sites:
+        return {"error": "홈페이지 설정이 없음"}
+    tab = None
+    try:
+        url, phone = target(page, sites[0])
+        tab = Scan(phone)
+        tab.open(url, wait)
+        out = tab.js(SCAN_JS.replace("SITE", json.dumps(sites[0])).replace("POPUP", json.dumps(POPUP)))
+        if not isinstance(out, dict):
+            return {"error": "화면을 읽지 못함"}
+        tab.idle(0.5)
+        mine = lambda u: re.fullmatch(rf"(www\.|m\.)?{re.escape(sites[0])}", urllib.parse.urlsplit(u).hostname or "", re.I)
+        clean = lambda u: u.split("?")[0].split("#")[0]
+        out["code"] = tab.status.get(url) or next(iter(tab.status.values()), 0)
+        out["broken"] = sorted({clean(u) for u in out["broken"]} | {clean(u) for u in tab.failed if mine(u)})
+        out["errors"] = sorted({t for u, t in tab.errors if mine(u)})
+        return out
+    except Exception as e:
+        return {"error": str(e)[:150] or type(e).__name__}
+    finally:
+        if tab:
+            tab.close()
+
+
+def scan_all(pages):
+    """{페이지: 결과}. 크롬을 세 개까지 함께 띄운다"""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as pool:
+        return dict(zip(pages, pool.map(scan, pages)))
+
+
+def scan_diff(before, after):
+    """올린 뒤 새로 생긴 문제들. 되돌려야 할 만한 것만 고른다"""
+    if "error" in before or "error" in after:
+        return []
+    was_ok = before.get("code") == 200
+    if was_ok and after.get("code") != 200:
+        return [f"페이지가 열리지 않음(상태 {after.get('code')})"]
+    out = [f"안 보이는 사진·파일 {u}" for u in after["broken"] if u not in before["broken"]]
+    out += [f"스크립트 오류 {t}" for t in after["errors"] if t not in before["errors"]]
+    for key, name in (("tel", "전화 버튼"), ("kakao", "카톡 버튼")):
+        if before[key]["all"] and not after[key]["all"]:
+            out.append(f"{name}이 사라짐")
+        elif before[key]["ok"] and not after[key]["ok"]:
+            out.append(f"{name}이 눌리지 않음(가려졌거나 안 보임)")
+    if after["php"] and not before["php"]:
+        out.append(f"PHP 오류 문구 {after['php'][:80]}")
+    here, there = (urllib.parse.urlsplit(x["url"]).hostname for x in (before, after))
+    if here != there:
+        out.append(f"이동하는 곳이 달라짐({here} → {there})")
+    if len(after["forms"]) < len(before["forms"]):
+        out.append("상담·입력 양식이 사라짐")
+    if was_ok and before["size"] > 2000 and after["size"] < before["size"] * 0.3:
+        out.append("화면 내용이 대부분 사라짐")
+    out += [f"팝업 닫기 버튼이 화면 밖으로 나감 {x}" for x in after["popup"] if x not in before["popup"]]
+    return out
+
+
 # ---------- AI에게 붙이는 전용 도구(MCP) ----------
 # 명령 실행 권한 없이 이 점검 하나만 쓰게 한다. 표준 입출력으로 한 줄에 JSON 하나씩 주고받는다
 TOOL = {"name": "site_check",
@@ -570,6 +696,9 @@ if __name__ == "__main__":
             f = Path(tempfile.gettempdir()) / f"홈페이지눌러보기_{i}.png"
             f.write_bytes(png)
             print(f"{label}: {f}")
+        sys.exit(0)
+    if args[:1] == ["--전체"]:              # python site_check.py --전체 모바일:첫화면   화면을 끝까지 내려 깨진 사진과 오류를 찾는다
+        print(json.dumps(scan_all(args[1:] or ["첫화면", "모바일:첫화면"]), ensure_ascii=False, indent=1))
         sys.exit(0)
     draw = "--화면" in args
     text, bad, pics = check([x for x in args if x != "--화면"], MAX_SHOTS if draw else 0)
