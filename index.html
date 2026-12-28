@@ -195,6 +195,9 @@ dialog h3{margin:0 0 10px;font-size:20px}dialog label{display:block;margin:14px 
 .ch details{font-size:12.5px;color:var(--sub);margin-top:4px}.ch table{border-collapse:collapse;margin-top:6px;width:100%}.ch td,.ch th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left}.ch td:last-child{text-align:right}
 .lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}.lst{background:var(--soft);border-radius:14px;padding:12px 16px}.lst h4{margin:0 0 6px;font-size:14px}
 .lst ul{list-style:none;margin:0;padding:0}.lst li{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}.lst li:first-child{border:0}.lst li i{font-style:normal;flex:none;width:20px}.lst li.ok span{color:var(--sub);text-decoration:line-through}.lst li small{display:block;color:var(--sub);font-size:12px;text-decoration:none}
+.wday{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 14px;padding:10px 0;border-top:1px solid var(--line)}.wday:first-of-type{border:0}.wday>b{font-size:15px}.wday>b small{display:block;font-weight:500;color:var(--sub);font-size:12px}
+.wday details{font-size:14px;line-height:1.5}#dashLog .wday summary{cursor:pointer;padding:2px 0;color:var(--ink);font-size:14.5px}#dashLog .wday summary:hover{color:var(--agy)}.wday .wb{margin:4px 0 10px;padding:10px 14px;background:var(--soft);border-radius:12px;font-size:13.5px;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:640px){.wday{grid-template-columns:1fr}}
 .dempty{text-align:center;padding:26px 10px;color:var(--sub)}.dempty b{display:block;font-size:17px;color:var(--ink);margin-bottom:4px}
 .dchip{display:inline-flex;align-items:center;gap:6px;margin-top:8px;background:color-mix(in srgb,var(--agy) 14%,var(--card));color:var(--ink);font-size:13px;padding:6px 12px;border-radius:999px}
 .zz{color:#7b8db0}
@@ -621,8 +624,15 @@ function openDash(){if(!room)return;const g=$('#dashdlg'),d=room.dash,r=info();
   const st=roomStats();
   $('#dashBody').innerHTML=(d?`<section class="dsec"><h3>📊 ${esc(d.title)}<small>AI가 만든 대시보드</small></h3>${d.summary?`<p class="dsum">${esc(d.summary)}</p>`:''}${dashParts(d,'var(--agy)')}${d.mid?`<button class="bare" data-jump="${d.mid}" data-dashgo>만든 답 보기</button>`:''}</section>`
     :`<section class="dsec dempty"><b>이 방의 대시보드를 만들어 볼까요?</b>위의 노란 버튼을 누르면 입력창에 요청이 들어갑니다. 보내면 AI가 대화와 작업 폴더의 자료로 중요한 숫자, 진행 상황, 할 일을 정리해 여기와 3D 회의실 칠판에 띄웁니다.<br>파일 권한이 없는 방에서도 만들 수 있습니다.</section>`)
+    +'<section class="dsec" id="dashLog" hidden></section>'
     +`<section class="dsec"><h3>🧭 방 활동 현황<small>대화 기록에서 자동으로 셉니다</small></h3>${dashParts(st,'#5b6b80')}</section>`;
-  if(!g.open)g.showModal()}
+  if(!g.open)g.showModal();drawWorklog(cur)}
+// 작업 폴더의 작업로그.md를 날짜별로 보여 준다. 파일이 없는 방에서는 칸이 나오지 않는다
+async function drawWorklog(rid){let w;try{const r=await fetch('/api/worklog/'+rid);if(!r.ok)return;w=await r.json()}catch{return}
+  const box=$('#dashLog');if(!box||rid!==cur||!w.days?.length)return;
+  const one=d=>`<div class="wday"><b>${+d.date.slice(5,7)}월 ${+d.date.slice(8)}일 (${'일월화수목금토'[new Date(d.date+'T00:00').getDay()]})<small>기록 ${d.items.length}개</small></b><div>${d.items.map(i=>i.body?`<details><summary>${esc(i.title)}</summary><div class="wb">${mdRaw(i.body)}</div></details>`:`<div>${esc(i.title)}</div>`).join('')}</div></div>`;
+  box.innerHTML=`<h3>🗓️ 작업로그 요약<small>작업로그.md에서 자동으로 읽습니다 · ${day(w.time)} ${clock(w.time)} 고침 · 제목을 누르면 자세한 내용</small></h3>${w.days.slice(0,7).map(one).join('')}${w.days.length>7?`<details class="vsec"><summary>이전 ${w.days.length-7}일 보기</summary>${w.days.slice(7).map(one).join('')}</details>`:''}`;
+  box.hidden=false}
 $('#dashdlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
 // 사용량이 0%가 된 AI: 다시 찰 때까지 침실에서 잔다
 function sleepOf(m){if(!m?.tracked||!m.ready)return null;const now=Date.now()/1000,z=(m.usage?.limits||[]).filter(x=>x.main&&x.left<=0&&!(x.resets&&x.resets<now));

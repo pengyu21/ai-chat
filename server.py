@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import site_ftp
 
-VERSION = "2.15.3"               # 바꿀 때 버전기록.md에도 적는다
+VERSION = "2.16.0"               # 바꿀 때 버전기록.md에도 적는다
 BASE = Path(__file__).resolve().parent
 OWNER = (BASE / ".git").exists()   # 코드를 고쳐 깃허브에 올리는 PC. 홈페이지(FTP) 기능은 이 PC에서만 보인다
 
@@ -731,6 +731,47 @@ def api_dash(b):
         r.pop("dash", None)
         save_room(r)
     return {"ok": True}
+
+
+LOG_HEAD = re.compile(r"^## +(\d{4}-\d\d-\d\d)[ \t]*(?:\(([월화수목금토일])\))?[ \t]*(.*)$")
+
+
+def worklog_days(text):
+    """작업로그.md의 '## 2026-12-28 (월) 제목'을 날짜별로 묶는다. 최근 날짜가 위, 하루 안에서는 적은 순서"""
+    days, body, fence = {}, None, False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else LOG_HEAD.match(line)
+        if m:
+            title = re.sub(r"[`*]", "", m[3]).strip(" :-")
+            if title.startswith("(") and title.endswith(")"):
+                title = title[1:-1].strip()
+            body = []
+            d = days.setdefault(m[1], {"date": m[1], "items": []})
+            d["items"].append({"title": title or "기록", "body": body})
+        elif not fence and re.match(r"##? ", line):     # 날짜가 없는 큰 제목은 앞 기록에 붙이지 않는다
+            body = None
+        elif body is not None:
+            body.append(line)
+    out = sorted(days.values(), key=lambda d: d["date"], reverse=True)
+    for d in out:
+        for i in d["items"]:
+            i["body"] = "\n".join(i["body"]).strip()
+    return out
+
+
+def api_worklog(rid):
+    """대시보드에 보여 줄 작업로그 요약. 방 폴더에 작업로그.md가 없으면 빈 목록"""
+    with lock:
+        r = load_room(rid)
+    p = WORK / r["folder"] / "작업로그.md" if r.get("folder") else None
+    if not p or not p.is_file():
+        return {"days": []}
+    try:
+        return {"days": worklog_days(p.read_text(encoding="utf-8-sig", errors="replace")), "time": p.stat().st_mtime}
+    except OSError as e:
+        raise ValueError(f"작업로그.md를 읽지 못했습니다({e.strerror})")
 
 
 def make_prompt(room, ai_id, ai, upto, work=False):
@@ -2790,6 +2831,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, api_state())
             if self.path == "/api/changelog":
                 return self.reply(200, api_changelog())
+            if self.path.startswith("/api/worklog/"):
+                return self.reply(200, api_worklog(self.path[len("/api/worklog/"):]))
             if self.path.startswith("/api/search?"):
                 return self.reply(200, api_search(parse_qs(urlsplit(self.path).query).get("q", [""])[0]))
             if self.path.startswith("/api/file/"):
